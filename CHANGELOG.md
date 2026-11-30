@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.2](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.14.1...mcp-toolsets-runtime-v0.14.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **runtime:** strip docstring indentation, and leave _meta out of the definitions budget ([#279](https://github.com/developmentseed/mcp-toolsets-runtime/issues/279)) ([614ebc1](https://github.com/developmentseed/mcp-toolsets-runtime/commit/614ebc1d5650a538eb51f660589501d4d36aea33))
+
 ## [0.14.1](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.14.0...mcp-toolsets-runtime-v0.14.1) (2026-11-18)
 
 
