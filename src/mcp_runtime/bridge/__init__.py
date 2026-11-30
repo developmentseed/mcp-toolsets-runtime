@@ -38,6 +38,8 @@ we already owned, the output schema and its gate, is
 
 from typing import Any
 
+import inspect
+
 from langchain_core.tools import BaseTool
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.tools import Tool as MCPTool
@@ -96,7 +98,9 @@ def to_mcp_tool(tool: BaseTool) -> MCPTool:
     return MCPTool(
         fn=call,
         name=tool.name,
-        description=tool.description,
+        # A docstring keeps its source indentation on Python 3.12; 3.13 strips
+        # it at compile time. Strip it here so both send the same text.
+        description=inspect.cleandoc(tool.description),
         parameters=parameters,
         fn_metadata=FuncMetadata(
             arg_model=arg_model,

@@ -61,12 +61,15 @@ def test_definitions_over_budget_are_logged(monkeypatch, caplog):
     assert "'demo'" in record.getMessage()
 
 
-async def test_definitions_size_is_what_tools_list_sends():
+async def test_definitions_size_is_what_tools_list_sends_less_meta():
     tools = [to_mcp_tool(blob)]
+    tools[0].meta = {"ui": {"resourceUri": "ui://demo/view"}}
     listed = await MCPServer(name="demo", tools=tools).list_tools()
     sent = sum(
-        len(item.model_dump_json(by_alias=True, exclude_none=True)) for item in listed
+        len(item.model_dump_json(by_alias=True, exclude_none=True, exclude={"meta"}))
+        for item in listed
     )
+    assert listed[0].meta
     assert definitions_size(tools) == sent
 
 
@@ -86,7 +89,9 @@ def test_a_multiline_docstring_is_sent_once():
         return ToolResult(message=query)
 
     converted = to_mcp_tool(search)
-    assert "Use for a dataset" in converted.description
+    assert converted.description == (
+        "Search the catalogue.\n\nUse for a dataset the user names."
+    )
     assert "description" not in converted.parameters
 
 

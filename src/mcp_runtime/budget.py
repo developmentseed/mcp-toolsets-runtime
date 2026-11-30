@@ -86,7 +86,11 @@ def check_result(tool: str, result: Any) -> None:
 
 
 def definitions_size(tools: list[MCPTool]) -> int:
-    """Characters of ``tools/list`` for ``tools``, built as the SDK builds it."""
+    """Characters of ``tools/list`` for ``tools`` that a client gives its model.
+
+    Built as the SDK builds it, less ``_meta``: that is for the host (a view's
+    resource, the state a tool produces), and no client sends it to a model.
+    """
     return sum(
         len(
             WireTool(
@@ -96,7 +100,6 @@ def definitions_size(tools: list[MCPTool]) -> int:
                 input_schema=tool.parameters,
                 output_schema=tool.output_schema,
                 annotations=tool.annotations,
-                _meta=tool.meta,
             ).model_dump_json(by_alias=True, exclude_none=True)
         )
         for tool in tools
