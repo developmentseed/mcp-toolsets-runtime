@@ -34,7 +34,9 @@ looking at — and it says whether a value rests on something a tool produced or
 on something the model wrote. Read further, since every argument it names is
 either the model or another key, and it is a chain.
 
-Last write wins, so a key holds one value and not a history. What an entry
+Last write wins, so a key holds one value and not a history. The value a later
+call displaces moves to ``<key>:<call id>`` (:func:`call_key`), so several calls
+to one tool each keep what they returned. What an entry
 does keep is the turn it was written in, and how many turns hold a value for
 its key (``turns_written``) — because a reader handed the current value has no
 other way to learn an earlier turn holds one too. Turns, not writes: a key
@@ -46,6 +48,7 @@ retains turns makes possible — see :mod:`mcp_state.history`.
 """
 
 import json
+from collections.abc import Mapping
 from typing import Annotated, Any, NotRequired, TypedDict
 
 from langchain.agents.middleware import AgentState as _BaseAgentState
@@ -88,6 +91,9 @@ class StateEntry(TypedDict):
 
     value: Any
     tool: NotRequired[str]
+    #: The tool call that wrote this. Names the value once a later call
+    #: displaces it; see :func:`call_key`.
+    call: NotRequired[str]
     #: Monotonic write order, assigned by :func:`merge_tool_state`. What orders
     #: the listing a model chooses from, newest first.
     seq: NotRequired[int]
@@ -112,6 +118,45 @@ class StateEntry(TypedDict):
 #: Recorded in a :class:`StateEntry`'s ``inputs`` for an argument the model
 #: wrote itself, as against one that named a stored value.
 MODEL_AUTHORED = "model"
+
+
+#: Between a key and the call whose value is meant. No qualified key has one, and
+#: it is safe in a URL path, where clients put keys.
+CALL_SEP = ":"
+
+
+def call_key(key: str, call: str) -> str:
+    """The key for what one particular call stored under ``key``."""
+    return f"{key}{CALL_SEP}{call}"
+
+
+def entry_for(
+    tool_state: Mapping[str, StateEntry] | None, key: str
+) -> StateEntry | None:
+    """The entry ``key`` names, whether or not a later call has displaced it.
+
+    A value moves to its :func:`call_key` only when it is displaced, so for the
+    latest call that key is not in state and the plain one holds the value.
+    """
+    state = tool_state or {}
+    if key in state:
+        return state[key]
+    plain, _, call = key.partition(CALL_SEP)
+    latest = state.get(plain)
+    return latest if latest and latest.get("call") == call else None
+
+
+def displaced(
+    current: Mapping[str, StateEntry], update: Mapping[str, StateEntry]
+) -> dict[str, StateEntry]:
+    """What ``update`` is about to overwrite, under the keys it moves to."""
+    return {
+        call_key(key, call): previous
+        for key, entry in update.items()
+        if (previous := current.get(key))
+        and (call := previous.get("call"))
+        and call != entry.get("call")
+    }
 
 
 def turns_written(entry: StateEntry | None) -> int:
@@ -181,6 +226,7 @@ def merge_tool_state(
     merged = {**(current or {})}
     if not update:
         return merged
+    merged.update(displaced(merged, update))
     next_seq = max((entry.get("seq", 0) for entry in merged.values()), default=0) + 1
     for key, entry in update.items():
         if entry.get("seq") is None:
@@ -252,8 +298,14 @@ def _within_budget(
     """
     if len(merged) < 2:
         return merged
+    # Displaced values go first: a handle is likelier to name a current one.
     newest_first = sorted(
-        merged.items(), key=lambda item: item[1].get("seq", 0), reverse=True
+        merged.items(),
+        key=lambda item: (
+            not item[0].endswith(f"{CALL_SEP}{item[1].get('call')}"),
+            item[1].get("seq", 0),
+        ),
+        reverse=True,
     )
     kept: dict[str, StateEntry] = {}
     total = 0

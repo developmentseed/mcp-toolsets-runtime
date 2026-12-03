@@ -67,6 +67,8 @@ from mcp_state.state import (
     TOOL_STATE_KEY,
     AgentState,
     StateEntry,
+    call_key,
+    entry_for,
     tool_meta,
 )
 
@@ -138,6 +140,10 @@ def owners(tools: list[BaseTool]) -> dict[str, str]:
 #: for every field that moved to ``tool_state``. Read it with
 #: :func:`restore_structured` rather than by hand.
 CAPTURED_ARTIFACT_KEY = "captured_state"
+
+#: Artifact key naming the call that captured them, so a view is rebuilt from
+#: what its own call returned and not from a later call to the same tool.
+CAPTURED_CALL_KEY = "captured_call"
 
 
 def publications(tools: list[BaseTool]) -> Published:
@@ -253,7 +259,44 @@ def _displaced(
     return replaced
 
 
-def _breadcrumb(keys: list[str], replaced: dict[int, list[str]] | None = None) -> str:
+def _called_together(request: ToolCallRequest) -> bool:
+    """Whether the model called this tool more than once in the same step.
+
+    Those calls write one key in whatever order they finish, so each has to say
+    which value is its own.
+    """
+    state = request.state
+    messages = state.get("messages") if isinstance(state, Mapping) else None
+    for message in reversed(messages or []):
+        if calls := getattr(message, "tool_calls", None):
+            name = request.tool_call["name"]
+            return sum(call["name"] == name for call in calls) > 1
+    return False
+
+
+def _kept(
+    keys: list[str], existing: Mapping[str, StateEntry], turn: int | None
+) -> list[str]:
+    """Where the values this write displaces from its own turn can still be read.
+
+    An earlier turn's value is :func:`_displaced`'s to report.
+    """
+    return [
+        call_key(key, entry["call"])
+        for key in keys
+        if (entry := existing.get(key))
+        and entry.get("call")
+        and turn is not None
+        and entry.get("turn") == turn
+    ]
+
+
+def _breadcrumb(
+    keys: list[str],
+    replaced: dict[int, list[str]] | None = None,
+    call: str | None = None,
+    kept: list[str] | None = None,
+) -> str:
     """The note naming what a tool just stored.
 
     What it does *not* carry is how to use those keys — that a read takes the
@@ -278,7 +321,10 @@ def _breadcrumb(keys: list[str], replaced: dict[int, list[str]] | None = None) -
     :data:`~mcp_state.prompt.SESSION_STATE_PROMPT`. The turn number is the
     whole of what this has to hand over.
     """
-    note = f"[state updated: {', '.join(keys)}"
+    named = [call_key(key, call) for key in keys] if call else keys
+    note = f"[state updated: {', '.join(named)}"
+    if kept:
+        note += f". The previous value is now {', '.join(kept)}"
     for turn, overwritten in sorted((replaced or {}).items()):
         note += (
             f". This replaces what {', '.join(sorted(overwritten))} held at turn {turn}"
@@ -329,6 +375,7 @@ class StateCaptureMiddleware(AgentMiddleware[AgentState]):
         payload: dict[str, Any],
         arguments: Mapping[str, Any],
         turn: int | None = None,
+        call: str | None = None,
     ) -> tuple[dict[str, StateEntry], dict[str, str]]:
         """The ``tool_state`` writes one return earns, and where each came from.
 
@@ -351,6 +398,8 @@ class StateCaptureMiddleware(AgentMiddleware[AgentState]):
                 written["inputs"] = origin
             if turn is not None:
                 written["turn"] = turn
+            if call:
+                written["call"] = call
             return written
 
         declarations = self._published.get(tool_name, {})
@@ -415,11 +464,13 @@ class StateCaptureMiddleware(AgentMiddleware[AgentState]):
         # could not disagree, but one turn number for one write is the claim
         # being made, so it should be one value.
         turn = _turn_of(request.state)
+        call = request.tool_call.get("id")
         updates, sources = self._updates(
             request.tool_call["name"],
             payload,
             request.tool_call.get("args") or {},
             turn,
+            call,
         )
         if not updates and not isinstance(payload.get(MESSAGE_KEY), str):
             return result
@@ -428,6 +479,8 @@ class StateCaptureMiddleware(AgentMiddleware[AgentState]):
             _breadcrumb(
                 sorted(updates),
                 _displaced(sorted(updates), _stored(request.state), turn),
+                call if _called_together(request) else None,
+                _kept(sorted(updates), _stored(request.state), turn),
             )
             if updates
             else None
@@ -436,7 +489,7 @@ class StateCaptureMiddleware(AgentMiddleware[AgentState]):
         captured = result.model_copy(
             update={
                 "content": _annotated(self._content(payload, sources), notes),
-                "artifact": _residue(payload, sources, received),
+                "artifact": _residue(payload, sources, received, call),
             }
         )
         if not updates:
@@ -453,6 +506,7 @@ def _residue(
     payload: dict[str, Any],
     sources: dict[str, str],
     received: dict[str, Receipt],
+    call: str | None = None,
 ) -> dict[str, Any]:
     """What stays on the message: the uncaptured fields, plus where the rest went.
 
@@ -469,6 +523,8 @@ def _residue(
         },
         CAPTURED_ARTIFACT_KEY: sources,
     }
+    if call and sources:
+        residue[CAPTURED_CALL_KEY] = call
     if received:
         residue[INJECTED_ARTIFACT_KEY] = received
     return residue
@@ -489,10 +545,9 @@ def restore_structured(
     host call it on every tool result rather than branching. Returns ``None``
     when there is no structured content at all.
 
-    A key that has since been overwritten by a later write resolves to the
-    current value, not the one this tool returned. State holds one value per
-    key by design; a host wanting the exact turn's payload should snapshot
-    what this returns at render time, as ``mcp_agent.host`` does.
+    Each field is the one *this* call returned, even if a later call has since
+    written the key. A value dropped to stay within the state budget is left
+    out. A message captured before calls were recorded gets the current value.
     """
     if not isinstance(artifact, dict):
         return None
@@ -501,7 +556,8 @@ def restore_structured(
     captured = artifact.get(CAPTURED_ARTIFACT_KEY)
     if not isinstance(captured, dict):
         return restored or None
+    call = artifact.get(CAPTURED_CALL_KEY)
     for field, key in captured.items():
-        if entry := (tool_state or {}).get(key):
+        if entry := entry_for(tool_state, call_key(key, call) if call else key):
             restored[field] = entry["value"]
     return restored or None

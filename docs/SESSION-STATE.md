@@ -278,10 +278,11 @@ see beats a right one they cannot get.
 
 ## Reading a key as it stood earlier
 
-A key holds one value. When a later call republishes it, the earlier value
-leaves state. Ask the model "how does this compare with the one you found
-first", and it reads the key, gets a well-formed answer, and compares the
-current value with itself. The read succeeds, so nothing looks wrong.
+A key holds one value. When a later call republishes it, the earlier value moves
+to `<key>:<call id>`, and the key reads as the later one. Ask the model "how
+does this compare with the one you found first", and it reads the key, gets a
+well-formed answer, and compares the current value with itself. The read
+succeeds, so nothing looks wrong.
 
 ```mermaid
 sequenceDiagram
@@ -320,8 +321,9 @@ the present value and involves no read at all. So:
   `… from get_aoi, written in 2 turns`.
 - A read of such a key ends with a line saying how many turns wrote it.
 
-Only an *earlier* turn is named. A key rewritten within the same turn leaves
-nothing a reader can reach.
+Only an *earlier* turn is named. For a key rewritten within the same turn, the
+note says where the first value went: `The previous value is now <key>:<call
+id>`. Calls made together each name their own key that way.
 
 **It counts turns. It does not count writes or values.** Turns, because that is
 the unit a read addresses. A second write inside one turn adds nothing, since
@@ -465,13 +467,16 @@ refusal names the path. It points the model at `inspect_state`, to read the
 value and write the field itself.
 
 **State is bounded.** `MAX_TOOL_STATE_BYTES` (8 MB of serialised values) evicts
-the oldest values first. A key that has been evicted resolves to nothing, and a
-handle naming it is refused like any other missing key.
+the values later calls replaced, then the oldest. A key that has been evicted
+resolves to nothing, and a handle naming it is refused like any other missing
+key.
 
 **The last write to a key wins.** When two calls of the same tool publish the
-same field, the second overwrites the first. `seq` records the order, and the
-listing a model reads is newest first. The value that was replaced is no longer
-in state. [Reading a key as it stood
+same field, the key holds the second one's value. The first one's moves to
+`<key>:<call id>`, which a handle, `inspect_state` and the state route all take,
+and each call's view is rebuilt from its own value. `seq` records the order, and
+the listing a model reads is newest first. A client that finds keys by their
+field name has to look for both forms. [Reading a key as it stood
 earlier](#reading-a-key-as-it-stood-earlier) covers how a model reaches it, and
 how it learns there was one.
 

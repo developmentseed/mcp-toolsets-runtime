@@ -46,6 +46,8 @@ on one.
 - Some parameters accept nothing but a handle. Their description says the \
 value must already exist; write "@state:<key>", never a value of your own. If \
 nothing suitable has been stored yet, call the tool that produces it first.
+- A key ending ":<id>" is what one particular call returned. Use it when a tool \
+was called several times; the same key without it is the latest value.
 - Call inspect_state with a bare key from a "[state updated: …]" note — not \
 an "@state:" handle — to read or search a stored value when you need its \
 content.

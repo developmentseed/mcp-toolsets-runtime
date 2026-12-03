@@ -896,9 +896,9 @@ state notes, `@state:<key>` handles and handle-only parameters with no
 explanation, and nothing asks it to carry provenance into its answers.
 
 **Reading a key as it stood earlier.** This is optional, and only worth wiring
-if you keep conversations. A key holds one value, so a tool called a second time
-replaces what the first call published. Ask the model to compare the two, and it
-reads the key, gets a well-formed value, and compares the current one with
+if you keep conversations. A key holds one value, so after a tool is called a
+second time it reads as the second call's. Ask the model to compare the two, and
+it reads the key, gets a well-formed value, and compares the current one with
 itself.
 
 `make_inspect_state` takes a second argument for that: anything satisfying

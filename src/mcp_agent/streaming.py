@@ -40,7 +40,7 @@ from mcp_agent.main import TurnResult, answer_citations, answer_follow_ups
 from mcp_runtime.declarations import NAMESPACE_SEP
 from mcp_state import CAPTURED_ARTIFACT_KEY, receipts_of
 from mcp_state.receipts import Receipt
-from mcp_state.state import TOOL_STATE_KEY, StateEntry
+from mcp_state.state import TOOL_STATE_KEY, StateEntry, displaced
 
 #: The graph node a token comes from. Anything else on the message channel is
 #: some other node's output — a tool result, most often — and not answer text.
@@ -312,6 +312,7 @@ async def stream_turn(
             # total rather than a replacement — two tools publishing different
             # keys arrive as two updates naming one key each.
             if isinstance(written := update.get(TOOL_STATE_KEY), dict):
+                running.update(displaced(running, written))
                 running.update(written)
                 yield StateChanged(dict(running))
 

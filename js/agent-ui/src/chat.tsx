@@ -79,6 +79,9 @@ function producedBy(entry: StateEntry): [string, string][] {
   );
 }
 
+/** Where a call's value is kept once a later call to its tool writes the key. */
+const callKey = (key: string, toolCallId: string) => `${key}:${toolCallId}`;
+
 /** `state key -> the arguments of the call that produced it`.
  *
  * The value a model wrote is deliberately *not* on the wire: `inputs` carries
@@ -110,7 +113,7 @@ function producedArguments(
     const args = calls[content?.toolCallId];
     if (!args) continue;
     for (const key of Object.values<string>(content?.published ?? {})) {
-      found[key] = args;
+      found[key] = found[callKey(key, content.toolCallId)] = args;
     }
   }
   return found;
@@ -1592,7 +1595,10 @@ export function Chat() {
         continue;
       }
       for (const key of Object.values<string>(content?.published ?? {})) {
-        found[key] = { toolCallId: content.toolCallId, tool: content.tool };
+        found[key] = found[callKey(key, content.toolCallId)] = {
+          toolCallId: content.toolCallId,
+          tool: content.tool,
+        };
       }
     }
     return found;
@@ -1834,7 +1840,10 @@ export function Chat() {
   function litByActivity(content: any) {
     if (!content?.toolCallId) return;
     setLinked({
-      keys: Object.values<string>(content.published ?? {}),
+      keys: Object.values<string>(content.published ?? {}).map((key) => {
+        const own = callKey(key, content.toolCallId);
+        return turn?.state[own] ? own : key;
+      }),
       calls: [content.toolCallId],
       activities: activitiesOf(messages, content.toolCallId),
     });

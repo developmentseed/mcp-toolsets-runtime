@@ -37,7 +37,7 @@ from langchain_core.tools import tool
 
 from mcp_state.handles import handle_key, is_handle
 from mcp_state.history import ThreadHistory
-from mcp_state.state import TOOL_STATE_KEY, StateEntry, turns_written
+from mcp_state.state import TOOL_STATE_KEY, StateEntry, entry_for, turns_written
 
 MAX_RESULT_CHARS = 4000  # bigger serialized values return an outline, not JSON
 MAX_MATCHES = 50  # grep lines returned
@@ -395,6 +395,8 @@ def read_state_key(
         key = handle_key(key)
     raw = state.get(TOOL_STATE_KEY)
     stored: dict[str, StateEntry] = raw if isinstance(raw, dict) else {}
+    if key not in stored and (named := entry_for(stored, key)):
+        stored = {**stored, key: named}
     # Unwrap the StateEntry envelope — the model reads values, not the kind
     # and write-order metadata that injection resolves on. Redact blobs once,
     # up front, so every downstream path (whole read, drill, grep, outline,

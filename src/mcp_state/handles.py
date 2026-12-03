@@ -33,7 +33,13 @@ from typing import Any
 
 from mcp_state.detect import describe
 from mcp_state.receipts import Receipt, receipt_for
-from mcp_state.state import StateEntry, authored, rests_on_state, turns_written
+from mcp_state.state import (
+    StateEntry,
+    authored,
+    entry_for,
+    rests_on_state,
+    turns_written,
+)
 
 #: Prefix marking an argument as a reference into ``tool_state``.
 HANDLE_PREFIX = "@state:"
@@ -178,7 +184,7 @@ def dereference_with_receipts(
     for name, value in arguments.items():
         if is_handle(value):
             key = handle_key(value)
-            entry = state.get(key)
+            entry = entry_for(state, key)
             if entry is not None:
                 resolved[name] = entry.get("value")
                 receipts[name] = receipt_for(key, entry)
