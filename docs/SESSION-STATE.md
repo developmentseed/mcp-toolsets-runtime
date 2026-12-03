@@ -301,7 +301,7 @@ sequenceDiagram
     Note over Model,Saver: turn 2, "and Aarhus"
     Model->>Capture: get_aoi("Aarhus")
     Capture->>State: bbox = [9.9, …], turn 2, turns_written 2
-    Capture-->>Model: … this replaces what gazet/get_aoi/bbox held at<br/>turn 1, still readable with inspect_state(key, turn=1)
+    Capture-->>Model: … The value from turn 1 is now<br/>gazet/get_aoi/bbox:<call id>
     State-->>Saver: checkpointed
 
     Note over Model,Saver: turn 3, "how does that compare with the first"
@@ -315,15 +315,17 @@ sequenceDiagram
 always take the route of a read. Passing `@state:<key>` to a tool resolves to
 the present value and involves no read at all. So:
 
-- The capture note says it: `… This replaces what gazet/get_aoi/bbox held at
-  turn 1, which is still readable with inspect_state(key, turn=1)`.
+- The capture note says it, and names the key the earlier value is now under: `…
+  The value from turn 1 is now gazet/get_aoi/bbox:<call id>`. The model passes
+  that one to a tool as `@state:gazet/get_aoi/bbox:<call id>`.
 - So does the listing a refusal shows, where a handle is chosen:
   `… from get_aoi, written in 2 turns`.
 - A read of such a key ends with a line saying how many turns wrote it.
 
 Only an *earlier* turn is named. For a key rewritten within the same turn, the
-note says where the first value went: `The previous value is now <key>:<call
-id>`. Calls made together each name their own key that way.
+note says `The previous value is now <key>:<call id>`, because reading the key
+as of that turn gives the later value. Calls made together each name their own
+key that way.
 
 **It counts turns. It does not count writes or values.** Turns, because that is
 the unit a read addresses. A second write inside one turn adds nothing, since

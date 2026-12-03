@@ -613,8 +613,8 @@ def make_inspect_state(
 
                 Three things hand you a number to pass here, and each is the
                 only warning you get that an earlier value exists: a
-                "[state updated: ...]" note saying a write "replaces what
-                <key> held at turn <n>" — pass that <n>; a read of this key
+                "[state updated: ...]" note saying "the value from turn <n>
+                is now" under another key — pass that <n>; a read of this key
                 reporting that several turns wrote it; and a refusal's listing
                 marked "written in N turns". Omitting turn reads the present,
                 and a key holds one value, so a comparison made without it is

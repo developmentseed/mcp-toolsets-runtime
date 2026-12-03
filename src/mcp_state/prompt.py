@@ -46,19 +46,17 @@ on one.
 - Some parameters accept nothing but a handle. Their description says the \
 value must already exist; write "@state:<key>", never a value of your own. If \
 nothing suitable has been stored yet, call the tool that produces it first.
-- A key ending ":<id>" is what one particular call returned. Use it when a tool \
-was called several times; the same key without it is the latest value.
 - Call inspect_state with a bare key from a "[state updated: …]" note — not \
 an "@state:" handle — to read or search a stored value when you need its \
 content.
-- A key holds one value, so a later call to the same tool replaces what was \
-there. A "[state updated: …]" note saying a write "replaces what <key> held \
-at turn <n>", a read saying that several turns wrote the key, or a listing \
-marked "written in N turns", all mean the same thing: an earlier turn may hold \
-a different value from the one in front of you. Watch for it especially when \
-you are about to pass "@state:<key>" to a tool — a handle always resolves to \
-the current value. When the question is about an earlier one — \
-comparing, or checking what a previous answer used — call inspect_state with \
+- A key holds its tool's latest value. When a later call replaces one, the \
+"[state updated: …]" note says where it went: "The value from turn <n> is now \
+<key>:<id>". When the user means the earlier one, pass "@state:<key>:<id>" to \
+the tool; "@state:<key>" is always the latest.
+- A read saying that several turns wrote a key, or a listing marked "written in \
+N turns", means an earlier turn may hold a different value from the one in front \
+of you. When the question is about an earlier one — comparing, or checking what \
+a previous answer used — read its "<key>:<id>", or call inspect_state with \
 turn=<n>, counting the user's questions from 1. Reading it is the only way to \
 find out whether it differs; the note does not claim it does. If a turn is no \
 longer retained, say so; do not answer from the current value as though it \

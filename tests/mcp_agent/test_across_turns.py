@@ -243,8 +243,8 @@ async def test_the_breadcrumb_says_what_the_write_displaced() -> None:
         if isinstance(message, ToolMessage) and message.name == "get_aoi"
     ]
     # Turn 1 published for the first time, so there was nothing to displace.
-    assert "replaces" not in notes[0]
-    assert f"This replaces what {KEY} held at turn 1" in notes[-1]
+    assert "is now" not in notes[0]
+    assert f"The value from turn 1 is now {KEY}:c1" in notes[-1]
     # The fact, and only the fact. What to do with turn 1 is the `turn`
     # argument's own documentation, which the model has in front of it whenever
     # it could act on this; see `test_inspect_state_documents_where_a_turn_
@@ -252,8 +252,8 @@ async def test_the_breadcrumb_says_what_the_write_displaced() -> None:
     assert "inspect_state" not in notes[-1]
 
 
-async def test_a_write_inside_the_same_turn_displaces_nothing_reachable() -> None:
-    """So the breadcrumb does not offer a turn that answers with this value.
+async def test_a_write_inside_the_same_turn_names_no_turn() -> None:
+    """Reading that turn answers with the new value, not the one replaced.
 
     A turn ends holding one value per key however many times it wrote them.
     Naming the turn here would send the model to fetch what it already has.
@@ -272,7 +272,8 @@ async def test_a_write_inside_the_same_turn_displaces_nothing_reachable() -> Non
         for message in first["messages"]
         if isinstance(message, ToolMessage) and message.name == "get_aoi"
     ]
-    assert not any("replaces" in note for note in notes)
+    assert f"The previous value is now {KEY}:c1" in notes[-1]
+    assert not any("from turn" in note for note in notes)
 
 
 async def test_a_key_written_in_one_turn_says_nothing_extra() -> None:

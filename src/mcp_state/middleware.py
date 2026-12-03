@@ -233,30 +233,23 @@ def _turn_of(state: Any) -> int | None:
     return asked or None
 
 
-def _displaced(
+def _moved(
     keys: list[str], existing: Mapping[str, StateEntry], turn: int | None
-) -> dict[int, list[str]]:
-    """Which of ``keys`` overwrite a value an earlier turn left, by that turn.
+) -> dict[int | None, list[str]]:
+    """Where the values ``keys`` held can be read once this write replaces them.
 
-    Only earlier turns. A key rewritten *within* the turn doing the writing
-    leaves nothing a reader can reach — a turn-scoped read resolves to what a
-    turn ended holding — so naming it would offer a value that cannot be
-    fetched.
-
-    Values are not compared, for the same reason
-    :func:`~mcp_state.state.merge_tool_state` does not compare them: whether
-    the displaced value differs needs what the earlier turn ended with, which
-    is history nobody here holds. "Replaces" is true either way.
+    By the earlier turn that left each one, or ``None`` for this turn: reading a
+    key as of this turn gives what it ends with, not the value replaced. Values
+    are not compared, for the same reason
+    :func:`~mcp_state.state.merge_tool_state` does not compare them.
     """
-    if turn is None:
-        return {}
-    replaced: dict[int, list[str]] = {}
+    moved: dict[int | None, list[str]] = {}
     for key in keys:
-        entry = existing.get(key)
-        before = entry.get("turn") if entry else None
-        if before is not None and before < turn:
-            replaced.setdefault(before, []).append(key)
-    return replaced
+        if (entry := existing.get(key)) and (call := entry.get("call")):
+            before = entry.get("turn")
+            earlier = before if before and turn and before < turn else None
+            moved.setdefault(earlier, []).append(call_key(key, call))
+    return moved
 
 
 def _called_together(request: ToolCallRequest) -> bool:
@@ -274,28 +267,10 @@ def _called_together(request: ToolCallRequest) -> bool:
     return False
 
 
-def _kept(
-    keys: list[str], existing: Mapping[str, StateEntry], turn: int | None
-) -> list[str]:
-    """Where the values this write displaces from its own turn can still be read.
-
-    An earlier turn's value is :func:`_displaced`'s to report.
-    """
-    return [
-        call_key(key, entry["call"])
-        for key in keys
-        if (entry := existing.get(key))
-        and entry.get("call")
-        and turn is not None
-        and entry.get("turn") == turn
-    ]
-
-
 def _breadcrumb(
     keys: list[str],
-    replaced: dict[int, list[str]] | None = None,
+    moved: dict[int | None, list[str]] | None = None,
     call: str | None = None,
-    kept: list[str] | None = None,
 ) -> str:
     """The note naming what a tool just stored.
 
@@ -307,28 +282,23 @@ def _breadcrumb(
     A host that does not append that fragment has not wired this middleware in
     either; see the note in ``prompt.py``.
 
-    ``replaced`` is the one thing beyond the keys worth saying, and only when
-    there is something to say: this write displaced a value an earlier turn
-    left. It belongs *here* rather than only on a read because a model moving a
+    ``moved`` is the one thing beyond the keys worth saying, and only when there
+    is something to say: this write displaced a value, which is now under
+    another key. It belongs *here* rather than only on a read because a model moving a
     value between tools passes ``@state:<key>``, which resolves to the present
     and says nothing — so the read that would have warned it never happens.
     This is the one surface every capture reaches, in the turn the overwrite
     occurs.
 
-    It states the fact and stops. What to do about it — that
-    ``inspect_state(key, turn=<n>)`` reads the displaced value — is the
-    ``turn`` argument's own business, and it is documented there and in
-    :data:`~mcp_state.prompt.SESSION_STATE_PROMPT`. The turn number is the
-    whole of what this has to hand over.
+    It states the fact and stops: which turn the value is from, and the key a
+    handle or a read takes. How to use either is in
+    :data:`~mcp_state.prompt.SESSION_STATE_PROMPT`.
     """
     named = [call_key(key, call) for key in keys] if call else keys
     note = f"[state updated: {', '.join(named)}"
-    if kept:
-        note += f". The previous value is now {', '.join(kept)}"
-    for turn, overwritten in sorted((replaced or {}).items()):
-        note += (
-            f". This replaces what {', '.join(sorted(overwritten))} held at turn {turn}"
-        )
+    for turn, at in (moved or {}).items():
+        left = f"value from turn {turn}" if turn else "previous value"
+        note += f". The {left} is now {', '.join(at)}"
     return note + "]"
 
 
@@ -478,9 +448,8 @@ class StateCaptureMiddleware(AgentMiddleware[AgentState]):
         written = (
             _breadcrumb(
                 sorted(updates),
-                _displaced(sorted(updates), _stored(request.state), turn),
+                _moved(sorted(updates), _stored(request.state), turn),
                 call if _called_together(request) else None,
-                _kept(sorted(updates), _stored(request.state), turn),
             )
             if updates
             else None

@@ -86,6 +86,7 @@ async def test_every_call_keeps_its_own_value() -> None:
     assert f"{KEY}:a]" in results["a"].content
     assert f"{KEY}:b]" in results["b"].content
     assert f"The previous value is now {KEY}:" in results["c"].content
+    assert f"The value from turn 1 is now {KEY}:c]" in results["d"].content
 
 
 def test_displaced_values_are_dropped_before_current_ones() -> None:
