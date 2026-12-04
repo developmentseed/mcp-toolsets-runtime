@@ -246,6 +246,10 @@ def test_the_scaffolded_test_passes_under_plain_pytest(tmp_path, with_ui):
             "-q",
             "-p",
             "no:cacheprovider",
+            # This repo's own pytest-asyncio, which the scaffold does not use,
+            # warns at startup that its loop scope is unset.
+            "-p",
+            "no:asyncio",
             "-W",
             "error",
             "tests",
