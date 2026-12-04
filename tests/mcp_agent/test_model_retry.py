@@ -58,13 +58,25 @@ class Scripted(BaseChatModel):
             raise error
 
 
-async def _run(script: list[tuple[str, Exception | None]], monkeypatch) -> Any:
+class Overloaded(Exception):
+    """Stands for an SDK's own status error, as the Anthropic client raises."""
+
+    status_code = 529
+
+
+async def _run(
+    script: list[tuple[str, Exception | None]],
+    monkeypatch,
+    statuses: frozenset[int] | None = None,
+) -> Any:
     """Drive the retry with a model that streams and fails as ``script`` says.
     Returns the outcome, the model and the waits between attempts."""
     sleep = AsyncMock()
     monkeypatch.setattr("mcp_agent.model_retry.asyncio.sleep", sleep)
     model = Scripted(script=list(script))
-    retry = RetryModel(retries=2, delay=30)
+    retry = RetryModel(
+        retries=2, delay=30, **({"statuses": statuses} if statuses else {})
+    )
 
     async def handler(_request: Any) -> Any:
         return [chunk async for chunk in model.astream("q")]
@@ -131,6 +143,26 @@ async def test_a_model_stalled_throughout_still_fails(monkeypatch):
 
     assert outcome is STALL
     assert model.calls == 3
+
+
+async def test_an_sdk_status_counts_once_it_is_listed(monkeypatch):
+    """529 is Anthropic's "overloaded", not in the default list."""
+    error = Overloaded()
+    outcome, model, _ = await _run([("", error)], monkeypatch)
+    assert (outcome, model.calls) == (error, 1)
+
+    outcome, model, _ = await _run(
+        [("", Overloaded())], monkeypatch, frozenset({429, 529})
+    )
+    assert not isinstance(outcome, Exception)
+    assert model.calls == 2
+
+
+def test_the_statuses_are_read_comma_separated(monkeypatch):
+    monkeypatch.setenv("MCP_AGENT_MODEL_RETRY_STATUSES", "429, 503,529")
+    statuses = RetrySettings(_env_file=None).mcp_agent_model_retry_statuses
+    assert statuses == {429, 503, 529}
+    assert model_retry(RetrySettings(_env_file=None))[0].statuses == statuses
 
 
 def test_no_retries_wires_no_middleware():
