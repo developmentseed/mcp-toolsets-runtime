@@ -273,7 +273,7 @@ def unresolved_message(
         + (
             "a handle is substituted only where it is a whole argument, never "
             "inside one, so this would have reached the tool as text."
-            if key in state
+            if entry_for(state, key) is not None
             else "no such key in session state."
         )
         for path, key in found

@@ -700,7 +700,7 @@ async def test_a_thread_reads_back_as_messages():
     roles = [message["role"] for message in thread["messages"]]
     assert roles[0] == "user"
     assert roles.count("tool") == 2
-    assert thread["state"][STATE_KEY]["tool"] == "search"
+    assert thread["state"][f"{STATE_KEY}:1"]["tool"] == "search"
 
 
 async def test_a_reload_gets_the_activities_back_too():

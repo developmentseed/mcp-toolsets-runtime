@@ -386,10 +386,10 @@ async def test_state_and_transcript_both_survive_between_turns():
     )
 
     first = await run_turn(agent, "find it", "thread-1")
-    assert list(first.sidecar or {}) == ["dataset-search/search_datasets/geometry"]
+    assert list(first.sidecar or {}) == ["dataset-search/search_datasets/geometry:1"]
 
     turn = await run_turn(agent, "and again", "thread-1")
-    assert list(turn.sidecar or {}) == ["dataset-search/search_datasets/geometry"], (
+    assert list(turn.sidecar or {}) == ["dataset-search/search_datasets/geometry:1"], (
         "state must persist"
     )
     assert len(turn.history) > len(turn.new_messages), "the transcript must persist too"
@@ -403,7 +403,7 @@ async def test_threads_do_not_share_state():
     )
 
     first = await run_turn(agent, "find it", "thread-1")
-    assert list(first.sidecar or {}) == ["dataset-search/search_datasets/geometry"]
+    assert list(first.sidecar or {}) == ["dataset-search/search_datasets/geometry:1"]
 
     second = await run_turn(agent, "what do you have?", "thread-2")
     assert not (second.sidecar or {}), "a fresh thread starts with empty state"

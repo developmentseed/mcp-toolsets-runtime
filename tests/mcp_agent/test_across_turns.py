@@ -20,6 +20,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from mcp_agent.history import CheckpointHistory, _config, turns_from, turns_of
 from mcp_agent.main import with_session_state
 from mcp_runtime.declarations import PRODUCES_META_KEY
+from mcp_state.state import entry_for
 from tests.mcp_agent.test_streaming import StreamingScriptedModel, _tool_call
 
 KEY = "gazet/get_aoi/bbox"
@@ -106,7 +107,7 @@ async def test_the_model_can_compare_a_value_with_its_own_earlier_version() -> N
     assert "12.4" in _read(third)
     assert "9.9" not in _read(third)
     # State itself is untouched: the read is a view of the past, not a rewind.
-    assert third["tool_state"][KEY]["value"] == BOXES["Aarhus"]
+    assert entry_for(third["tool_state"], KEY)["value"] == BOXES["Aarhus"]
 
 
 async def test_a_plain_read_says_an_earlier_turn_wrote_the_key_too() -> None:
@@ -174,7 +175,7 @@ async def test_two_calls_in_one_turn_count_as_the_one_value_a_turn_can_reach() -
     await _ask(agent, "Copenhagen and Aarhus")
     second = await _ask(agent, "and Odense")
 
-    assert second["tool_state"][KEY]["turns_written"] == 2
+    assert entry_for(second["tool_state"], KEY)["turns_written"] == 2
     assert "2 turns of this conversation wrote this key" in _read(second)
 
     # Every version the count names resolves, and to a distinct value. One
@@ -183,7 +184,8 @@ async def test_two_calls_in_one_turn_count_as_the_one_value_a_turn_can_reach() -
     history = CheckpointHistory(saver)
     retained = sorted((await history.snapshot(THREAD, 1)).retained)
     reachable = [
-        (await history.snapshot(THREAD, n)).state[KEY]["value"] for n in retained
+        entry_for((await history.snapshot(THREAD, n)).state, KEY)["value"]
+        for n in retained
     ]
     assert reachable == [BOXES["Aarhus"], BOXES["Odense"]]
     # Copenhagen is gone, and nothing offered it.
@@ -214,66 +216,34 @@ async def test_a_turn_that_repeats_then_moves_is_still_announced() -> None:
     await _ask(agent, "where is Copenhagen")
     second = await _ask(agent, "confirm, then try Aarhus")
 
-    assert second["tool_state"][KEY]["turns_written"] == 2
+    assert entry_for(second["tool_state"], KEY)["turns_written"] == 2
     assert "2 turns of this conversation wrote this key" in _read(second)
 
 
-async def test_the_breadcrumb_says_what_the_write_displaced() -> None:
-    """The surface a model moving a value between tools actually reads.
-
-    A handle resolves to the present and says nothing about earlier turns, so
-    a model passing ``@state:<key>`` never triggers the read that would have
-    warned it. The breadcrumb is the one surface every capture reaches, and it
-    lands in the turn the overwrite happens.
-    """
+async def test_each_note_names_its_own_calls_key() -> None:
+    """So a note from an earlier turn still names that turn's value."""
     agent = _agent(
         [
             _tool_call("get_aoi", "c1", {"place": "Copenhagen"}),
             AIMessage(content="one"),
             _tool_call("get_aoi", "c2", {"place": "Aarhus"}),
+            _tool_call("get_aoi", "c3", {"place": "Odense"}),
             AIMessage(content="two"),
         ]
     )
     await _ask(agent, "where is Copenhagen")
-    second = await _ask(agent, "and Aarhus")
+    second = await _ask(agent, "Aarhus, then Odense")
 
     notes = [
         str(message.content)
         for message in second["messages"]
         if isinstance(message, ToolMessage) and message.name == "get_aoi"
     ]
-    # Turn 1 published for the first time, so there was nothing to displace.
-    assert "is now" not in notes[0]
-    assert f"The value from turn 1 is now {KEY}:c1" in notes[-1]
-    # The fact, and only the fact. What to do with turn 1 is the `turn`
-    # argument's own documentation, which the model has in front of it whenever
-    # it could act on this; see `test_inspect_state_documents_where_a_turn_
-    # number_comes_from`.
-    assert "inspect_state" not in notes[-1]
-
-
-async def test_a_write_inside_the_same_turn_names_no_turn() -> None:
-    """Reading that turn answers with the new value, not the one replaced.
-
-    A turn ends holding one value per key however many times it wrote them.
-    Naming the turn here would send the model to fetch what it already has.
-    """
-    agent = _agent(
-        [
-            _tool_call("get_aoi", "c1", {"place": "Copenhagen"}),
-            _tool_call("get_aoi", "c2", {"place": "Aarhus"}),
-            AIMessage(content="both"),
-        ]
-    )
-    first = await _ask(agent, "Copenhagen and then Aarhus")
-
-    notes = [
-        str(message.content)
-        for message in first["messages"]
-        if isinstance(message, ToolMessage) and message.name == "get_aoi"
+    assert [note.rsplit("\n", 1)[-1] for note in notes] == [
+        f"[state updated: {KEY}:{n}]" for n in (1, 2, 3)
     ]
-    assert f"The previous value is now {KEY}:c1" in notes[-1]
-    assert not any("from turn" in note for note in notes)
+    assert entry_for(second["tool_state"], f"{KEY}:1")["value"] == BOXES["Copenhagen"]
+    assert entry_for(second["tool_state"], KEY)["value"] == BOXES["Odense"]
 
 
 async def test_a_key_written_in_one_turn_says_nothing_extra() -> None:
@@ -368,8 +338,8 @@ async def test_turns_derive_the_same_whatever_order_the_saver_yields() -> None:
     # The baseline itself is right, not merely stable: each turn ends holding
     # the box its own question produced, and the earliest is not the latest.
     assert [turn.n for turn in baseline.turns] == [1, 2, 3]
-    assert baseline.find(1).state[KEY]["value"] == BOXES["Copenhagen"]
-    assert baseline.find(3).state[KEY]["value"] == BOXES["Odense"]
+    assert entry_for(baseline.find(1).state, KEY)["value"] == BOXES["Copenhagen"]
+    assert entry_for(baseline.find(3).state, KEY)["value"] == BOXES["Odense"]
 
     reordered = list(reversed(entries))
     assert await _derive(feed(reordered), current) == baseline
@@ -400,7 +370,7 @@ async def test_the_checkpointer_and_the_graph_derive_the_same_turns() -> None:
 
     assert await turns_from(saver, THREAD) == await turns_of(agent, THREAD)
     first = await CheckpointHistory(saver).snapshot(THREAD, 1)
-    assert first.state[KEY]["value"] == BOXES["Copenhagen"]
+    assert entry_for(first.state, KEY)["value"] == BOXES["Copenhagen"]
     assert first.retained == frozenset({1, 2}) and first.total == 2
 
 
@@ -438,7 +408,7 @@ async def test_a_page_at_a_time_derives_what_one_query_does() -> None:
     for size in (1, 2, 3, 7):
         assert await turns_from(saver, THREAD, page=size) == whole, size
     assert [turn.n for turn in whole.turns] == [1, 2, 3]
-    assert whole.find(1).state[KEY]["value"] == BOXES["Copenhagen"]
+    assert entry_for(whole.find(1).state, KEY)["value"] == BOXES["Copenhagen"]
 
     # And the cursor advances by a whole page. A `before` taken from the wrong
     # end of one still answers correctly — a checkpoint seen twice changes
@@ -513,9 +483,10 @@ async def test_only_the_turn_asked_for_carries_its_state() -> None:
     narrowed = await turns_from(saver, THREAD, keep=2)
     assert [turn.n for turn in narrowed.turns] == [1, 2, 3]
     assert narrowed.total == 3
-    assert narrowed.find(2).state[KEY]["value"] == BOXES["Aarhus"]
+    assert entry_for(narrowed.find(2).state, KEY)["value"] == BOXES["Aarhus"]
     assert narrowed.find(1).state == {} and narrowed.find(3).state == {}
     # Naming no turn keeps them all, which is what the thread listing wants.
-    assert (await turns_from(saver, THREAD)).find(1).state[KEY]["value"] == BOXES[
-        "Copenhagen"
-    ]
+    assert (
+        entry_for((await turns_from(saver, THREAD)).find(1).state, KEY)["value"]
+        == BOXES["Copenhagen"]
+    )

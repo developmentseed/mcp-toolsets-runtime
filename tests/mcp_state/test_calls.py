@@ -17,6 +17,7 @@ from mcp_state.state import (
     MAX_TOOL_STATE_BYTES,
     TOOL_STATE_KEY,
     StateEntry,
+    entry_for,
     merge_tool_state,
 )
 
@@ -69,30 +70,26 @@ async def test_every_call_keeps_its_own_value() -> None:
     stored = values[TOOL_STATE_KEY]
     results = {m.tool_call_id: m for m in values["messages"] if m.type == "tool"}
 
-    assert stored[KEY]["value"] == ["d"], "the plain key is still the latest"
+    # Numbered in the order the model made the calls: a and b were made together.
+    numbers = {"a": 1, "b": 2, "c": 3, "d": 4}
+    assert entry_for(stored, KEY)["value"] == ["d"], "the plain key reads the latest"
     assert live.keys() == stored.keys(), "the stream's total matches the thread"
-    for name in "abcd":
+    for name, number in numbers.items():
+        own = f"{KEY}:{number}"
         message: ToolMessage = results[name]
+        assert message.content.endswith(f"[state updated: {own}]")
         assert restore_structured(message.artifact, stored) == {
             "message": f"found {name}",
             "items": [name],
         }
-        handle = {"x": f"@state:{KEY}:{name}"}
-        assert dereference(handle, stored) == {"x": [name]}
-        assert f'["{name}"]' in read_state_key(f"{KEY}:{name}", values)
-
-    # Calls made together say which value is theirs; a later one says where the
-    # value it displaced went.
-    assert f"{KEY}:a]" in results["a"].content
-    assert f"{KEY}:b]" in results["b"].content
-    assert f"The previous value is now {KEY}:" in results["c"].content
-    assert f"The value from turn 1 is now {KEY}:c]" in results["d"].content
+        assert dereference({"x": f"@state:{own}"}, stored) == {"x": [name]}
+        assert f'["{name}"]' in read_state_key(own, values)
 
 
-def test_displaced_values_are_dropped_before_current_ones() -> None:
+def test_earlier_calls_values_are_dropped_before_the_latest() -> None:
     big = "x" * (MAX_TOOL_STATE_BYTES // 3)
-    state = merge_tool_state({}, {"other": StateEntry(value="keep", call="0")})
+    state = merge_tool_state({}, {"other:1": StateEntry(value="keep")})
     for number in range(1, 6):
-        state = merge_tool_state(state, {KEY: StateEntry(value=big, call=str(number))})
-    assert {"other", KEY} <= state.keys()
+        state = merge_tool_state(state, {f"{KEY}:{number}": StateEntry(value=big)})
+    assert {"other:1", f"{KEY}:5"} <= state.keys()
     assert f"{KEY}:1" not in state

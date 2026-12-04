@@ -49,14 +49,14 @@ nothing suitable has been stored yet, call the tool that produces it first.
 - Call inspect_state with a bare key from a "[state updated: …]" note — not \
 an "@state:" handle — to read or search a stored value when you need its \
 content.
-- A key holds its tool's latest value. When a later call replaces one, the \
-"[state updated: …]" note says where it went: "The value from turn <n> is now \
-<key>:<id>". When the user means the earlier one, pass "@state:<key>:<id>" to \
-the tool; "@state:<key>" is always the latest.
+- Each call stores its value under its own key, "<key>:<n>", numbered in the \
+order you made the calls; its "[state updated: …]" note names it. \
+"@state:<key>" without a number is the latest call's. When the user means an \
+earlier one, pass its "@state:<key>:<n>".
 - A read saying that several turns wrote a key, or a listing marked "written in \
 N turns", means an earlier turn may hold a different value from the one in front \
 of you. When the question is about an earlier one — comparing, or checking what \
-a previous answer used — read its "<key>:<id>", or call inspect_state with \
+a previous answer used — read its "<key>:<n>", or call inspect_state with \
 turn=<n>, counting the user's questions from 1. Reading it is the only way to \
 find out whether it differs; the note does not claim it does. If a turn is no \
 longer retained, say so; do not answer from the current value as though it \

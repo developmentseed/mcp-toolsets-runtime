@@ -34,10 +34,10 @@ looking at — and it says whether a value rests on something a tool produced or
 on something the model wrote. Read further, since every argument it names is
 either the model or another key, and it is a chain.
 
-Last write wins, so a key holds one value and not a history. The value a later
-call displaces moves to ``<key>:<call id>`` (:func:`call_key`), so several calls
-to one tool each keep what they returned. What an entry
-does keep is the turn it was written in, and how many turns hold a value for
+Each call stores its value under its own key, ``<key>:<n>`` (:func:`call_key`),
+numbered per key in the order the model made the calls, so several calls to one
+tool each keep what they returned. The plain ``<key>`` reads as the latest of
+them (:func:`entry_for`). What an entry does keep is the turn it was written in, and how many turns hold a value for
 its key (``turns_written``) — because a reader handed the current value has no
 other way to learn an earlier turn holds one too. Turns, not writes: a key
 written twice inside one turn ends that turn holding the second value, and the
@@ -91,9 +91,6 @@ class StateEntry(TypedDict):
 
     value: Any
     tool: NotRequired[str]
-    #: The tool call that wrote this. Names the value once a later call
-    #: displaces it; see :func:`call_key`.
-    call: NotRequired[str]
     #: Monotonic write order, assigned by :func:`merge_tool_state`. What orders
     #: the listing a model chooses from, newest first.
     seq: NotRequired[int]
@@ -120,43 +117,46 @@ class StateEntry(TypedDict):
 MODEL_AUTHORED = "model"
 
 
-#: Between a key and the call whose value is meant. No qualified key has one, and
-#: it is safe in a URL path, where clients put keys.
+#: Between a key and the number of the call that wrote it. No qualified key has
+#: one, and it is safe in a URL path, where clients put keys.
 CALL_SEP = ":"
 
 
-def call_key(key: str, call: str) -> str:
-    """The key for what one particular call stored under ``key``."""
-    return f"{key}{CALL_SEP}{call}"
+def call_key(key: str, number: int) -> str:
+    """The key for what the ``number``-th call to write ``key`` stored."""
+    return f"{key}{CALL_SEP}{number}"
+
+
+def split_key(key: str) -> tuple[str, int | None]:
+    """``key`` as its plain key and its call number, ``None`` for a plain key.
+
+    A key stored before calls were numbered is plain, and reads as call 0.
+    """
+    plain, sep, number = key.rpartition(CALL_SEP)
+    return (plain, int(number)) if sep and number.isdigit() else (key, None)
+
+
+def latest_keys(tool_state: Mapping[str, StateEntry] | None) -> dict[str, str]:
+    """``{plain key: the stored key of its latest call}``."""
+    latest: dict[str, tuple[int, str]] = {}
+    for key in tool_state or {}:
+        plain, number = split_key(key)
+        if plain not in latest or (number or 0) > latest[plain][0]:
+            latest[plain] = (number or 0, key)
+    return {plain: key for plain, (_, key) in latest.items()}
 
 
 def entry_for(
     tool_state: Mapping[str, StateEntry] | None, key: str
 ) -> StateEntry | None:
-    """The entry ``key`` names, whether or not a later call has displaced it.
-
-    A value moves to its :func:`call_key` only when it is displaced, so for the
-    latest call that key is not in state and the plain one holds the value.
-    """
+    """The entry ``key`` names: one call's, or for a plain key, the latest call's."""
     state = tool_state or {}
     if key in state:
         return state[key]
-    plain, _, call = key.partition(CALL_SEP)
-    latest = state.get(plain)
-    return latest if latest and latest.get("call") == call else None
-
-
-def displaced(
-    current: Mapping[str, StateEntry], update: Mapping[str, StateEntry]
-) -> dict[str, StateEntry]:
-    """What ``update`` is about to overwrite, under the keys it moves to."""
-    return {
-        call_key(key, call): previous
-        for key, entry in update.items()
-        if (previous := current.get(key))
-        and (call := previous.get("call"))
-        and call != entry.get("call")
-    }
+    if split_key(key)[1] is not None:
+        return None
+    stored = latest_keys(state).get(key)
+    return state[stored] if stored else None
 
 
 def turns_written(entry: StateEntry | None) -> int:
@@ -226,13 +226,12 @@ def merge_tool_state(
     merged = {**(current or {})}
     if not update:
         return merged
-    merged.update(displaced(merged, update))
     next_seq = max((entry.get("seq", 0) for entry in merged.values()), default=0) + 1
     for key, entry in update.items():
         if entry.get("seq") is None:
             entry = {**entry, "seq": next_seq}
             next_seq += 1
-        entry = _counted(merged.get(key), entry)
+        entry = _counted(entry_for(merged, split_key(key)[0]), entry)
         merged[key] = entry
     return _within_budget(merged)
 
@@ -298,13 +297,11 @@ def _within_budget(
     """
     if len(merged) < 2:
         return merged
-    # Displaced values go first: a handle is likelier to name a current one.
+    # Earlier calls' values go first: a handle is likelier to name the latest.
+    latest = set(latest_keys(merged).values())
     newest_first = sorted(
         merged.items(),
-        key=lambda item: (
-            not item[0].endswith(f"{CALL_SEP}{item[1].get('call')}"),
-            item[1].get("seq", 0),
-        ),
+        key=lambda item: (item[0] in latest, item[1].get("seq", 0)),
         reverse=True,
     )
     kept: dict[str, StateEntry] = {}

@@ -128,7 +128,7 @@ async def test_an_entry_records_what_its_producing_call_was_given() -> None:
     )
 
     assert isinstance(result, Command)
-    entry = result.update[TOOL_STATE_KEY]["raster-ops/clip/geometry"]
+    entry = result.update[TOOL_STATE_KEY]["raster-ops/clip/geometry:1"]
     assert entry["inputs"] == {"aoi": AOI_KEY, "dataset_id": MODEL_AUTHORED}
 
 
@@ -147,8 +147,8 @@ async def test_every_field_of_one_return_carries_the_same_record() -> None:
     assert isinstance(result, Command)
     written = result.update[TOOL_STATE_KEY]
     assert (
-        written["raster-ops/clip/geometry"]["inputs"]
-        == written["raster-ops/clip/dataset"]["inputs"]
+        written["raster-ops/clip/geometry:1"]["inputs"]
+        == written["raster-ops/clip/dataset:1"]["inputs"]
     )
 
 
@@ -158,7 +158,7 @@ async def test_a_no_argument_call_leaves_the_field_off() -> None:
     result = await capture(middleware, "clip", {"message": "ok", "geometry": AOI})
 
     assert isinstance(result, Command)
-    assert "inputs" not in result.update[TOOL_STATE_KEY]["raster-ops/clip/geometry"]
+    assert "inputs" not in result.update[TOOL_STATE_KEY]["raster-ops/clip/geometry:1"]
 
 
 async def test_a_size_captured_value_records_it_too() -> None:
@@ -170,7 +170,7 @@ async def test_a_size_captured_value_records_it_too() -> None:
     )
 
     assert isinstance(result, Command)
-    entry = result.update[TOOL_STATE_KEY]["terrain/samples"]
+    entry = result.update[TOOL_STATE_KEY]["terrain/samples:1"]
     assert entry["inputs"] == {"n": MODEL_AUTHORED}
 
 
@@ -201,7 +201,7 @@ async def test_a_value_the_tool_merely_echoed_is_visible_as_the_models() -> None
     )
 
     assert isinstance(result, Command)
-    entry = result.update[TOOL_STATE_KEY]["gazet/get_aoi/bbox"]
+    entry = result.update[TOOL_STATE_KEY]["gazet/get_aoi/bbox:1"]
     assert entry["tool"] == "get_aoi"  # still says a tool published it
     assert authored(entry) == ["bbox"]  # and now also says the model wrote it
 
@@ -228,7 +228,7 @@ async def test_a_derived_value_says_nothing_of_the_sort() -> None:
     assert isinstance(result, Command)
     # `place` was model-authored, and that is what the record says — the client
     # never claims the *output* is or is not derived.
-    assert authored(result.update[TOOL_STATE_KEY]["gazet/get_aoi/bbox"]) == ["place"]
+    assert authored(result.update[TOOL_STATE_KEY]["gazet/get_aoi/bbox:1"]) == ["place"]
 
 
 async def test_a_model_authored_value_is_still_accepted() -> None:

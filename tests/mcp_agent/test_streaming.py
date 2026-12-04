@@ -303,7 +303,7 @@ async def test_what_a_tool_published_is_reported_too():
         for event in events
         if isinstance(event, ToolFinished) and event.name == "search"
     )
-    assert search.published == {"geometry": STATE_KEY}
+    assert search.published == {"geometry": f"{STATE_KEY}:1"}
     assert search.received == {}
 
 
@@ -368,8 +368,8 @@ async def test_state_changes_are_a_running_total_not_the_latest_write():
 
     changes = [event.state for event in events if isinstance(event, StateChanged)]
     assert [sorted(state) for state in changes] == [
-        [STATE_KEY],
-        ["b/geometry", STATE_KEY],
+        [f"{STATE_KEY}:1"],
+        ["b/geometry:1", f"{STATE_KEY}:1"],
     ]
 
 
@@ -400,7 +400,7 @@ async def test_a_later_turns_running_total_starts_from_the_thread():
     events = [event async for event in stream_turn(agent, "two", "t2")]
 
     changes = [event.state for event in events if isinstance(event, StateChanged)]
-    assert [sorted(state) for state in changes] == [["a/geometry", "b/geometry"]]
+    assert [sorted(state) for state in changes] == [["a/geometry:1", "b/geometry:1"]]
 
 
 async def test_a_state_change_carries_the_value_a_display_needs():
@@ -409,8 +409,8 @@ async def test_a_state_change_carries_the_value_a_display_needs():
     events = [event async for event in stream_turn(_agent(), "go", "t1")]
 
     change = next(event for event in events if isinstance(event, StateChanged))
-    assert change.state[STATE_KEY]["value"] == AOI
-    assert change.state[STATE_KEY]["tool"] == "search"
+    assert change.state[f"{STATE_KEY}:1"]["value"] == AOI
+    assert change.state[f"{STATE_KEY}:1"]["tool"] == "search"
 
 
 async def test_a_turn_that_writes_no_state_reports_no_change():
@@ -431,8 +431,8 @@ async def test_the_final_state_is_read_back_not_accumulated():
     finished = events[-1]
     assert isinstance(finished, TurnFinished)
     assert finished.result.sidecar is not None
-    assert STATE_KEY in finished.result.sidecar
-    assert finished.result.sidecar[STATE_KEY]["value"] == AOI
+    assert f"{STATE_KEY}:1" in finished.result.sidecar
+    assert finished.result.sidecar[f"{STATE_KEY}:1"]["value"] == AOI
 
 
 async def test_it_ends_where_run_turn_would_have():
