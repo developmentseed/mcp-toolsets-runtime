@@ -76,6 +76,7 @@ from mcp_agent.history import CheckpointHistory
 from mcp_agent.host import for_model
 from mcp_agent.interrupted_tool_calls import repair_interrupted_tool_calls
 from mcp_agent.interrupts import CANCELLED, PendingInterrupt, pending, turn_input
+from mcp_agent.model_retry import RetrySettings, model_retry
 from mcp_agent.run_lock import (
     DeferredRunLock,
     InProcessRunLock,
@@ -313,12 +314,15 @@ class ModelSettings(BaseSettings):
 
 
 def model_options(
-    max_tokens: int | None = None, reasoning_effort: str | None = None
+    max_tokens: int | None = None,
+    reasoning_effort: str | None = None,
+    timeout: float | None = None,
 ) -> dict[str, Any]:
     """The ``init_chat_model`` arguments beside the model and its key.
 
     Each one left as ``None`` comes from the environment: ``max_tokens`` from
-    :class:`LimitSettings`, ``reasoning_effort`` from :class:`ModelSettings`.
+    :class:`LimitSettings`, ``reasoning_effort`` from :class:`ModelSettings`,
+    ``timeout`` from :class:`~mcp_agent.model_retry.RetrySettings`.
     One that is unset is left out rather than passed as ``None``: a provider
     whose own default is a number (Anthropic's ``max_tokens`` is) may not take
     ``None``. A host building its own model passes these to
@@ -328,7 +332,9 @@ def model_options(
         max_tokens = LimitSettings().mcp_agent_max_tokens
     if reasoning_effort is None:
         reasoning_effort = ModelSettings().provider_reasoning_effort
-    options: dict[str, Any] = {}
+    if timeout is None:
+        timeout = RetrySettings().mcp_agent_model_timeout
+    options: dict[str, Any] = {"timeout": timeout}
     if max_tokens:
         options["max_tokens"] = max_tokens
     if reasoning_effort:
@@ -813,6 +819,9 @@ def with_session_state(
     :data:`~mcp_agent.interrupted_tool_calls.repair_interrupted_tool_calls` is
     always wired in, between the two, so a thread a cancelled run left with an unanswered tool call
     heals on its next turn instead of failing at the provider from then on.
+    So is :class:`~mcp_agent.model_retry.RetryModel`, unless
+    ``MCP_AGENT_MODEL_RETRIES`` is ``0``: a busy or stalled provider is asked
+    again before the run fails.
 
     ``interrupt_gate`` adds the ``interrupt`` tool (see
     :mod:`mcp_agent.interrupt_gate`), only when there is a ``checkpointer`` to
@@ -858,6 +867,7 @@ def with_session_state(
         middleware=[
             StateCaptureMiddleware(published, owners=owners(tools)),
             repair_interrupted_tool_calls,
+            *model_retry(),
             *middleware,
         ],
         checkpointer=checkpointer,
@@ -994,7 +1004,7 @@ async def build_agent(
                     ),
                 ],
                 system_prompt=system_prompt,
-                middleware=[repair_interrupted_tool_calls, *middleware],
+                middleware=[repair_interrupted_tool_calls, *model_retry(), *middleware],
                 checkpointer=checkpointer,
             ),
             connections,
