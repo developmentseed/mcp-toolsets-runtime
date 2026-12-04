@@ -1148,8 +1148,9 @@ minutes per answer at its default, and a lower level brings that back to
 seconds. `build_agent` takes `reasoning_effort=`. A host that builds its own
 model gets the same arguments from `model_options()`, every setting here included.
 
-A model call whose provider is busy (HTTP 429 or 5xx) or stalls is asked
-again. `MCP_AGENT_MODEL_RETRIES` (default `2`) is how many times, `0` for never,
+A model call whose provider is busy or stalls is asked again. Busy is an HTTP
+status in `MCP_AGENT_MODEL_RETRY_STATUSES` (default `429,500,502,503,504`; add
+`529` for Anthropic's "overloaded"), whichever client raised it. `MCP_AGENT_MODEL_RETRIES` (default `2`) is how many times, `0` for never,
 and `MCP_AGENT_MODEL_RETRY_DELAY` (default `30`) the seconds between attempts.
 A stall is a read that waits longer than `MCP_AGENT_MODEL_TIMEOUT` (default
 `60`) for the next bytes, which `model_options()` passes to the model client.
