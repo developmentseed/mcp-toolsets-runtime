@@ -1146,7 +1146,19 @@ provider's to say; `low`, `medium` and `high` are common. Unset, nothing is sent
 and the model keeps its own default. A model that always reasons can take
 minutes per answer at its default, and a lower level brings that back to
 seconds. `build_agent` takes `reasoning_effort=`. A host that builds its own
-model gets the same arguments from `model_options()`, both settings included.
+model gets the same arguments from `model_options()`, every setting here included.
+
+A model call whose provider is busy or stalls is asked again. Busy is an HTTP
+status in `MCP_AGENT_MODEL_RETRY_STATUSES` (default `429,500,502,503,504`; add
+`529` for Anthropic's "overloaded"), whichever client raised it. `MCP_AGENT_MODEL_RETRIES` (default `2`) is how many times, `0` for never,
+and `MCP_AGENT_MODEL_RETRY_DELAY` (default `30`) the seconds between attempts.
+A stall is a read that waits longer than `MCP_AGENT_MODEL_TIMEOUT` (default
+`60`) for the next bytes, which `model_options()` passes to the model client.
+It is the wait between bytes, not a limit on the whole answer. A call is never
+asked again once text has streamed: the user has seen the answer start, and a
+second attempt would show it from the beginning. `with_session_state` and
+`build_agent` wire this in; `RetryModel` in `mcp_agent.model_retry` is the
+middleware.
 
 It allows one run per thread at a time ([5c](#5c-the-routes)), using the lock
 that matches `MCP_AGENT_CHECKPOINT`. That is an in-process lock for the
