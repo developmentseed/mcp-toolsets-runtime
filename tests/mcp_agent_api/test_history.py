@@ -121,7 +121,7 @@ async def test_each_turn_carries_the_state_it_ended_with() -> None:
         history = (await client.get(f"/threads/{THREAD}/turns")).json()["history"]
 
     for turn in history:
-        entry = turn["state"][STATE_KEY]
+        entry = turn["state"][f"{STATE_KEY}:1"]
         assert entry["tool"] == "search"
 
 

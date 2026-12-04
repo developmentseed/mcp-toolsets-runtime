@@ -67,6 +67,10 @@ from mcp_state.state import (
     TOOL_STATE_KEY,
     AgentState,
     StateEntry,
+    call_key,
+    entry_for,
+    latest_keys,
+    split_key,
     tool_meta,
 )
 
@@ -227,33 +231,40 @@ def _turn_of(state: Any) -> int | None:
     return asked or None
 
 
-def _displaced(
-    keys: list[str], existing: Mapping[str, StateEntry], turn: int | None
-) -> dict[int, list[str]]:
-    """Which of ``keys`` overwrite a value an earlier turn left, by that turn.
+def _earlier_calls(request: ToolCallRequest) -> int:
+    """How many calls to the same tool the model made before this one, in its step.
 
-    Only earlier turns. A key rewritten *within* the turn doing the writing
-    leaves nothing a reader can reach — a turn-scoped read resolves to what a
-    turn ended holding — so naming it would offer a value that cannot be
-    fetched.
-
-    Values are not compared, for the same reason
-    :func:`~mcp_state.state.merge_tool_state` does not compare them: whether
-    the displaced value differs needs what the earlier turn ended with, which
-    is history nobody here holds. "Replaces" is true either way.
+    Calls made together finish in any order, so they are numbered by where they
+    stand in the model's message, not by which one is written first.
     """
-    if turn is None:
-        return {}
-    replaced: dict[int, list[str]] = {}
-    for key in keys:
-        entry = existing.get(key)
-        before = entry.get("turn") if entry else None
-        if before is not None and before < turn:
-            replaced.setdefault(before, []).append(key)
-    return replaced
+    state = request.state
+    messages = state.get("messages") if isinstance(state, Mapping) else None
+    name, own = request.tool_call["name"], request.tool_call.get("id")
+    for message in reversed(messages or []):
+        if calls := getattr(message, "tool_calls", None):
+            ids = [call.get("id") for call in calls if call["name"] == name]
+            return ids.index(own) if own in ids else 0
+    return 0
 
 
-def _breadcrumb(keys: list[str], replaced: dict[int, list[str]] | None = None) -> str:
+def _numbered(
+    keys: Iterable[str], stored: Mapping[str, StateEntry], earlier: int
+) -> dict[str, str]:
+    """``{key: the key this call's value goes under}``, one past the latest call's.
+
+    ponytail: numbered from what is stored, so if eviction drops a key's latest
+    value the next call reuses its number; keep a per-key counter if that bites.
+    """
+    latest = latest_keys(stored)
+    return {
+        key: call_key(key, (split_key(latest[key])[1] or 0) + 1 + earlier)
+        if key in latest
+        else call_key(key, 1 + earlier)
+        for key in keys
+    }
+
+
+def _breadcrumb(keys: list[str]) -> str:
     """The note naming what a tool just stored.
 
     What it does *not* carry is how to use those keys — that a read takes the
@@ -264,26 +275,10 @@ def _breadcrumb(keys: list[str], replaced: dict[int, list[str]] | None = None) -
     A host that does not append that fragment has not wired this middleware in
     either; see the note in ``prompt.py``.
 
-    ``replaced`` is the one thing beyond the keys worth saying, and only when
-    there is something to say: this write displaced a value an earlier turn
-    left. It belongs *here* rather than only on a read because a model moving a
-    value between tools passes ``@state:<key>``, which resolves to the present
-    and says nothing — so the read that would have warned it never happens.
-    This is the one surface every capture reaches, in the turn the overwrite
-    occurs.
-
-    It states the fact and stops. What to do about it — that
-    ``inspect_state(key, turn=<n>)`` reads the displaced value — is the
-    ``turn`` argument's own business, and it is documented there and in
-    :data:`~mcp_state.prompt.SESSION_STATE_PROMPT`. The turn number is the
-    whole of what this has to hand over.
+    Each key is this call's own, ``<key>:<n>``, so the note stays true after a
+    later call to the same tool: that call writes ``<key>:<n+1>``.
     """
-    note = f"[state updated: {', '.join(keys)}"
-    for turn, overwritten in sorted((replaced or {}).items()):
-        note += (
-            f". This replaces what {', '.join(sorted(overwritten))} held at turn {turn}"
-        )
-    return note + "]"
+    return f"[state updated: {', '.join(keys)}]"
 
 
 class StateCaptureMiddleware(AgentMiddleware[AgentState]):
@@ -410,10 +405,7 @@ class StateCaptureMiddleware(AgentMiddleware[AgentState]):
         if payload is None:
             return result
 
-        # Read once: the entry carries it, and the breadcrumb decides from it
-        # which earlier turn a write displaced. Two reads of the same state
-        # could not disagree, but one turn number for one write is the claim
-        # being made, so it should be one value.
+        # Every entry one return writes carries the same turn.
         turn = _turn_of(request.state)
         updates, sources = self._updates(
             request.tool_call["name"],
@@ -421,17 +413,13 @@ class StateCaptureMiddleware(AgentMiddleware[AgentState]):
             request.tool_call.get("args") or {},
             turn,
         )
+        own = _numbered(updates, _stored(request.state), _earlier_calls(request))
+        updates = {own[key]: entry for key, entry in updates.items()}
+        sources = {field: own[key] for field, key in sources.items()}
         if not updates and not isinstance(payload.get(MESSAGE_KEY), str):
             return result
 
-        written = (
-            _breadcrumb(
-                sorted(updates),
-                _displaced(sorted(updates), _stored(request.state), turn),
-            )
-            if updates
-            else None
-        )
+        written = _breadcrumb(sorted(updates)) if updates else None
         notes = [note for note in (written,) if note]
         captured = result.model_copy(
             update={
@@ -489,10 +477,9 @@ def restore_structured(
     host call it on every tool result rather than branching. Returns ``None``
     when there is no structured content at all.
 
-    A key that has since been overwritten by a later write resolves to the
-    current value, not the one this tool returned. State holds one value per
-    key by design; a host wanting the exact turn's payload should snapshot
-    what this returns at render time, as ``mcp_agent.host`` does.
+    Each field is the one *this* call returned, even if a later call has since
+    written the key. A value dropped to stay within the state budget is left
+    out. A message captured before calls were numbered gets the latest value.
     """
     if not isinstance(artifact, dict):
         return None
@@ -502,6 +489,6 @@ def restore_structured(
     if not isinstance(captured, dict):
         return restored or None
     for field, key in captured.items():
-        if entry := (tool_state or {}).get(key):
+        if entry := entry_for(tool_state, key):
             restored[field] = entry["value"]
     return restored or None

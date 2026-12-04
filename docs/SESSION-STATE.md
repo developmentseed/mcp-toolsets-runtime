@@ -278,9 +278,9 @@ see beats a right one they cannot get.
 
 ## Reading a key as it stood earlier
 
-A key holds one value. When a later call republishes it, the earlier value
-leaves state. Ask the model "how does this compare with the one you found
-first", and it reads the key, gets a well-formed answer, and compares the
+Each call stores its value under its own key, `<key>:<n>`, and the plain key
+reads as the latest. Ask the model "how does this compare with the one you found
+first", and it may read the plain key, get a well-formed answer, and compare the
 current value with itself. The read succeeds, so nothing looks wrong.
 
 ```mermaid
@@ -288,19 +288,19 @@ sequenceDiagram
     autonumber
     participant Model
     participant Capture as StateCaptureMiddleware
-    participant State as tool_state (one value per key)
+    participant State as tool_state (one value per call)
     participant Saver as checkpointer (every past value)
 
     Note over Model,Saver: turn 1, "where is Copenhagen"
     Model->>Capture: get_aoi("Copenhagen")
-    Capture->>State: bbox = [12.4, …], turn 1, turns_written 1
-    Capture-->>Model: [state updated: gazet/get_aoi/bbox]
+    Capture->>State: bbox:1 = [12.4, …], turn 1, turns_written 1
+    Capture-->>Model: [state updated: gazet/get_aoi/bbox:1]
     State-->>Saver: checkpointed
 
     Note over Model,Saver: turn 2, "and Aarhus"
     Model->>Capture: get_aoi("Aarhus")
-    Capture->>State: bbox = [9.9, …], turn 2, turns_written 2
-    Capture-->>Model: … this replaces what gazet/get_aoi/bbox held at<br/>turn 1, still readable with inspect_state(key, turn=1)
+    Capture->>State: bbox:2 = [9.9, …], turn 2, turns_written 2
+    Capture-->>Model: [state updated: gazet/get_aoi/bbox:2]
     State-->>Saver: checkpointed
 
     Note over Model,Saver: turn 3, "how does that compare with the first"
@@ -310,18 +310,16 @@ sequenceDiagram
     Saver-->>Model: [12.4, …] as turn 1 ended
 ```
 
-**Three places say that an earlier value exists**, because the model does not
-always take the route of a read. Passing `@state:<key>` to a tool resolves to
-the present value and involves no read at all. So:
+**Each capture note names its call's own key**, so a note from turn 1 still
+names turn 1's value after turn 2 writes the key: the model passes
+`@state:gazet/get_aoi/bbox:1` to a tool. Calls are numbered in the order the
+model made them, so calls made together get stable numbers whichever finishes
+first. Passing the plain `@state:<key>` resolves to the latest and involves no
+read, so two more places say that an earlier value exists:
 
-- The capture note says it: `… This replaces what gazet/get_aoi/bbox held at
-  turn 1, which is still readable with inspect_state(key, turn=1)`.
-- So does the listing a refusal shows, where a handle is chosen:
+- The listing a refusal shows, where a handle is chosen:
   `… from get_aoi, written in 2 turns`.
-- A read of such a key ends with a line saying how many turns wrote it.
-
-Only an *earlier* turn is named. A key rewritten within the same turn leaves
-nothing a reader can reach.
+- A read of the plain key ends with a line saying how many turns wrote it.
 
 **It counts turns. It does not count writes or values.** Turns, because that is
 the unit a read addresses. A second write inside one turn adds nothing, since
@@ -465,13 +463,17 @@ refusal names the path. It points the model at `inspect_state`, to read the
 value and write the field itself.
 
 **State is bounded.** `MAX_TOOL_STATE_BYTES` (8 MB of serialised values) evicts
-the oldest values first. A key that has been evicted resolves to nothing, and a
-handle naming it is refused like any other missing key.
+earlier calls' values first, then the oldest. A key that has been evicted
+resolves to nothing, and a handle naming it is refused like any other missing
+key.
 
-**The last write to a key wins.** When two calls of the same tool publish the
-same field, the second overwrites the first. `seq` records the order, and the
-listing a model reads is newest first. The value that was replaced is no longer
-in state. [Reading a key as it stood
+**Every call keeps its value.** When two calls of the same tool publish the
+same field, state holds `<key>:1` and `<key>:2`. A handle, `inspect_state` and
+the state route take either, or the plain `<key>` for the latest, and each
+call's view is rebuilt from its own value. `seq` records the order, and the
+listing a model reads is newest first. A client that reads `tool_state` itself
+finds only numbered keys; `entry_for` and `latest_keys` in `mcp_state.state`
+resolve the plain one. [Reading a key as it stood
 earlier](#reading-a-key-as-it-stood-earlier) covers how a model reaches it, and
 how it learns there was one.
 

@@ -246,7 +246,7 @@ async def test_a_tool_that_finished_beside_the_question_is_not_run_again():
         event.id for event in [*first, *second] if isinstance(event, ToolFinished)
     ]
     assert finished == ["s1", "q1"]
-    assert STATE_KEY in (_result(second).sidecar or {})
+    assert f"{STATE_KEY}:1" in (_result(second).sidecar or {})
 
 
 async def test_two_questions_in_one_message_are_answered_together():
