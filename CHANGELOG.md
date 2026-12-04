@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.15.0](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.14.2...mcp-toolsets-runtime-v0.15.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **state:** `tool_state` stores each call's value under `<key>:<n>` and no longer holds the plain key. Read a plain key with `mcp_state.state.entry_for`.
+
+### Bug Fixes
+
+* **state:** keep what every call to a tool stored ([#288](https://github.com/developmentseed/mcp-toolsets-runtime/issues/288)) ([ec09f69](https://github.com/developmentseed/mcp-toolsets-runtime/commit/ec09f69a76320851133905fa5f5a4ca56b0d4998))
+
 ## [0.14.2](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.14.1...mcp-toolsets-runtime-v0.14.2) (2026-11-30)
 
 
