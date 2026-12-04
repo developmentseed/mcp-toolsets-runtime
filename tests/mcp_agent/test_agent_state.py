@@ -160,9 +160,10 @@ def test_all_three_pieces_are_installed(monkeypatch):
     with_session_state("model", [mcp_tool("search", PUBLISHES_AOI)])
     assert "inspect_state" in recorded["tools"]
     assert "state_schema" not in recorded
-    middleware, repair = recorded["middleware"]
+    middleware, repair, retry = recorded["middleware"]
     assert type(middleware).__name__ == "StateCaptureMiddleware"
     assert repair is repair_interrupted_tool_calls
+    assert type(retry).__name__ == "RetryModel"
     assert TOOL_STATE_KEY in middleware.state_schema.__annotations__
 
 
@@ -211,7 +212,7 @@ def test_a_host_can_layer_its_own_prompt_tools_and_middleware(monkeypatch):
     assert "load_skill" in recorded["tools"]
     # Capture stays first: a host's middleware layers over it, not instead.
     assert type(recorded["middleware"][0]).__name__ == "StateCaptureMiddleware"
-    assert recorded["middleware"][2] == "tracing"
+    assert recorded["middleware"][-1] == "tracing"
 
 
 @pytest.mark.parametrize(
@@ -581,10 +582,12 @@ def test_the_reasoning_effort_goes_as_written(monkeypatch):
     assert ModelSettings(_env_file=None).provider_reasoning_effort == "minimal"
 
 
-def test_model_options_holds_both_settings(monkeypatch):
+def test_model_options_holds_every_setting(monkeypatch):
     monkeypatch.setenv("MCP_AGENT_MAX_TOKENS", "2000")
     monkeypatch.setenv("PROVIDER_REASONING_EFFORT", "low")
+    monkeypatch.setenv("MCP_AGENT_MODEL_TIMEOUT", "45")
     assert model_options() == {
         "max_tokens": 2000,
         "model_kwargs": {"reasoning_effort": "low"},
+        "timeout": 45,
     }
