@@ -144,7 +144,7 @@ async def test_a_payload_crosses_servers_without_entering_the_transcript() -> No
     result = await agent.ainvoke({"messages": [HumanMessage("clip era5 to my aoi")]})
 
     # Published under its qualified key, and only there.
-    assert list(result["tool_state"]) == ["dataset-search/search/geometry"]
+    assert list(result["tool_state"]) == ["dataset-search/search/geometry:1"]
     # The model got the message and a breadcrumb, never the payload.
     assert not any("coordinates" in str(m.content) for m in result["messages"])
     assert (
@@ -256,7 +256,7 @@ async def test_capture_needs_no_state_schema_from_the_host() -> None:
     )
     result = await agent.ainvoke({"messages": [HumanMessage("search")]})
 
-    assert result["tool_state"]["dataset-search/search/geometry"]["value"] == AOI
+    assert result["tool_state"]["dataset-search/search/geometry:1"]["value"] == AOI
     # The key the breadcrumb advertises is one `inspect_state` can now read.
     assert (
         "[state updated: dataset-search/search/geometry"
@@ -303,4 +303,4 @@ async def test_a_host_may_still_bring_its_own_state_schema() -> None:
     result = await agent.ainvoke({"messages": [HumanMessage("search")], "run_id": "r1"})
 
     assert result["run_id"] == "r1"
-    assert result["tool_state"]["dataset-search/search/geometry"]["value"] == AOI
+    assert result["tool_state"]["dataset-search/search/geometry:1"]["value"] == AOI

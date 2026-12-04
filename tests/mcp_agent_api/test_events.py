@@ -167,7 +167,7 @@ async def test_what_a_tool_published_gets_its_own_activity():
     events = await _events()
 
     published = _activities(events)[STATE_PUBLISHED]
-    assert published["published"] == {"geometry": STATE_KEY}
+    assert published["published"] == {"geometry": f"{STATE_KEY}:1"}
     assert published["tool"] == "search"
 
 
@@ -278,7 +278,7 @@ async def test_the_client_keeps_its_own_state_through_a_whole_run():
     after = _applied(events, {**mine, "unrelated": {"deep": [1, 2]}})
     assert {key: after[key] for key in mine} == mine
     assert after["unrelated"] == {"deep": [1, 2]}
-    assert STATE_KEY in after[STATE_NAMESPACE]
+    assert f"{STATE_KEY}:1" in after[STATE_NAMESPACE]
 
 
 async def test_a_runs_first_delta_establishes_the_namespace_whole():
@@ -291,7 +291,7 @@ async def test_a_runs_first_delta_establishes_the_namespace_whole():
     first = _deltas(events)[0].delta
     assert [operation.op for operation in first] == ["add"]
     assert first[0].path == f"/{STATE_NAMESPACE}"
-    assert STATE_KEY in first[0].value
+    assert f"{STATE_KEY}:1" in first[0].value
 
 
 async def test_a_second_runs_first_delta_names_the_whole_thread():
@@ -317,7 +317,7 @@ async def test_a_second_runs_first_delta_names_the_whole_thread():
         )
     ]
 
-    assert STATE_KEY in _deltas(events)[0].delta[0].value
+    assert f"{STATE_KEY}:1" in _deltas(events)[0].delta[0].value
 
 
 async def test_state_deltas_carry_metadata_and_never_the_value():
@@ -325,7 +325,7 @@ async def test_state_deltas_carry_metadata_and_never_the_value():
 
     deltas = _deltas(events)
     assert deltas, "a tool published, so state changed"
-    entry = _applied(events)[STATE_NAMESPACE][STATE_KEY]
+    entry = _applied(events)[STATE_NAMESPACE][f"{STATE_KEY}:1"]
     assert entry["tool"] == "search"
     assert entry["bytes"] > 0
     assert "value" not in entry
@@ -341,8 +341,8 @@ async def test_the_last_state_delta_is_the_merged_one():
     events = await _events()
 
     deltas = _deltas(events)
-    assert "seq" not in deltas[0].delta[0].value[STATE_KEY]
-    assert _applied(events)[STATE_NAMESPACE][STATE_KEY]["seq"] == 1
+    assert "seq" not in deltas[0].delta[0].value[f"{STATE_KEY}:1"]
+    assert _applied(events)[STATE_NAMESPACE][f"{STATE_KEY}:1"]["seq"] == 1
     assert _types(events).index("STATE_DELTA") < _types(events).index(
         "TEXT_MESSAGE_START"
     )

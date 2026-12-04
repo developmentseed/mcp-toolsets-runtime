@@ -82,7 +82,7 @@ async def test_a_declared_key_lands_under_its_qualified_name() -> None:
     )
     result = await capture(middleware, "search", {"message": "found", "geometry": AOI})
     assert isinstance(result, Command)
-    entry = result.update[TOOL_STATE_KEY]["dataset-search/search/geometry"]
+    entry = result.update[TOOL_STATE_KEY]["dataset-search/search/geometry:1"]
     assert entry["value"] == AOI
     assert entry["tool"] == "search"
 
@@ -102,7 +102,7 @@ async def test_the_payload_leaves_the_transcript_for_a_breadcrumb() -> None:
     # so a UI host can put the value back (test_restore_* below).
     assert captured.artifact["structured_content"] == {"message": "found"}
     assert captured.artifact[CAPTURED_ARTIFACT_KEY] == {
-        "geometry": "dataset-search/search/geometry"
+        "geometry": "dataset-search/search/geometry:1"
     }
 
 
@@ -181,7 +181,7 @@ async def test_a_large_undeclared_value_is_captured_on_size_alone() -> None:
         middleware, "terrain", {"message": "sampled", "coverage": big_geometry()}
     )
     assert isinstance(result, Command)
-    entry = result.update[TOOL_STATE_KEY]["terrain/coverage"]
+    entry = result.update[TOOL_STATE_KEY]["terrain/coverage:1"]
     assert entry["tool"] == "terrain"
 
 
@@ -194,7 +194,7 @@ async def test_an_undeclared_capture_keyed_by_its_server_when_known() -> None:
         middleware, "terrain", {"message": "sampled", "coverage": big_geometry()}
     )
     assert isinstance(result, Command)
-    assert "terrain-ops/terrain/coverage" in result.update[TOOL_STATE_KEY]
+    assert "terrain-ops/terrain/coverage:1" in result.update[TOOL_STATE_KEY]
 
 
 async def test_undeclared_capture_can_be_switched_off() -> None:
@@ -327,27 +327,14 @@ def test_the_prompt_is_where_using_a_key_is_taught() -> None:
     assert "schema accepts it" in SESSION_STATE_PROMPT
 
 
-def test_the_overwrite_note_hands_over_a_turn_number_and_nothing_else() -> None:
-    """It says what happened. What to do about it is the argument's own job."""
-    note = _breadcrumb(
-        ["dataset-search/search/geometry"], {2: ["dataset-search/search/geometry"]}
-    )
-
-    assert "replaces what dataset-search/search/geometry held at turn 2" in note
-    assert "inspect_state" not in note
-
-
 def test_inspect_state_documents_where_a_turn_number_comes_from() -> None:
     """The one place left that says what to do with the turn a note named.
 
     A description is what the model has in front of it at the moment it could
-    act, so all three surfaces that produce a turn number are named in it. Two
-    are quoted as this package emits them and the third is described, which is
-    what the asserts below pin.
+    act, so both surfaces that produce a turn number are named in it.
     """
     described = make_inspect_state(set()).description
 
-    assert "replaces what" in described  # the capture breadcrumb
     assert "several turns wrote it" in described  # a read of the key
     assert "written in N turns" in described  # a refusal's listing
     # And the one thing a model gets wrong by default: answering anyway.

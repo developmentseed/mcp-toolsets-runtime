@@ -28,7 +28,7 @@ from mcp_state import (
     receipts_of,
     restore_structured,
 )
-from mcp_state.state import StateEntry, authored
+from mcp_state.state import StateEntry, authored, entry_for
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +230,7 @@ def _from_handle(
     walkable, and nothing else is showing it.
     """
     parts = [str(handle)]
-    entry = (tool_state or {}).get(receipt["key"])
+    entry = entry_for(tool_state, receipt["key"])
     if entry:
         parts.append(describe(entry.get("value")))
     if tool := receipt.get("tool"):

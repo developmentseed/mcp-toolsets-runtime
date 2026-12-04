@@ -46,6 +46,7 @@ from mcp_runtime.declarations import (
     PRODUCES_META_KEY,
 )
 from mcp_runtime.server import build_server
+from mcp_state.state import entry_for
 from mcp_state import (
     StateCaptureMiddleware,
     StateRefusal,
@@ -156,16 +157,15 @@ def report_provenance(state: dict[str, Any], key: str = CLIP_BOUNDS) -> None:
     """
     seen: set[str] = set()
     indent = 0
-    while key in state and key not in seen:
+    while (entry := entry_for(state, key)) and key not in seen:
         seen.add(key)
-        entry = state[key]
         origin = entry.get("inputs") or {}
         written = ", ".join(sorted(k for k, v in origin.items() if v == "model"))
         print(f"  {'  ' * indent}{key}")
         print(f"  {'  ' * indent}  from {entry['tool']}, given {origin or 'nothing'}")
         if written:
             print(f"  {'  ' * indent}  ...of which the model wrote: {written}")
-        following = [v for v in origin.values() if v != "model" and v in state]
+        following = [v for v in origin.values() if v != "model" and entry_for(state, v)]
         if not following:
             break
         key = following[0]
@@ -308,7 +308,7 @@ async def main() -> None:
     # The whole serialised content, content blocks included: this asks whether a
     # vertex leaked anywhere into the transcript, so it searches everything.
     transcript = " ".join(str(message.content) for message in result["messages"])
-    aoi = result["tool_state"][AOI_KEY]["value"]
+    aoi = entry_for(result["tool_state"], AOI_KEY)["value"]
     ring = aoi["features"][0]["geometry"]["coordinates"][0]
     vertices = sum(
         len(ring) for f in aoi["features"] for ring in f["geometry"]["coordinates"]

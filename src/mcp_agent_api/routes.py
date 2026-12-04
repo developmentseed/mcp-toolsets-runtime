@@ -173,7 +173,7 @@ from mcp_agent_api.history import RUN_ID, Turn, turns_of
 from mcp_agent_api.refresh import refresh_seconds
 from mcp_runtime.declarations import NAMESPACE_SEP
 from mcp_state import SERVER_METADATA_KEY
-from mcp_state.state import TOOL_STATE_KEY, StateEntry
+from mcp_state.state import TOOL_STATE_KEY, StateEntry, entry_for
 
 logger = logging.getLogger(__name__)
 
@@ -1434,7 +1434,7 @@ def create_router(
         else:
             state = (await retained(thread_id, turn)).state
 
-        entry: StateEntry | None = state.get(key)
+        entry = entry_for(state, key)
         if entry is None:
             raise HTTPException(
                 404,
