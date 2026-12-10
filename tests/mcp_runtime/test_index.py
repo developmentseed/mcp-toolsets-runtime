@@ -124,6 +124,7 @@ def test_index_route(monkeypatch):
                 "state": {"produces": [], "not_authored": []},
                 "views": {},
                 "visibility": {},
+                "titles": {},
             }
         ],
     }

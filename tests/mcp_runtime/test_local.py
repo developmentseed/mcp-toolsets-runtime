@@ -146,6 +146,7 @@ def test_index_lists_every_mounted_toolset(monkeypatch):
                     "state": {"produces": [], "not_authored": []},
                     "views": {},
                     "visibility": {},
+                    "titles": {},
                 },
                 {
                     "name": "beta",
@@ -156,6 +157,7 @@ def test_index_lists_every_mounted_toolset(monkeypatch):
                     "state": {"produces": [], "not_authored": []},
                     "views": {},
                     "visibility": {},
+                    "titles": {},
                 },
             ],
         }

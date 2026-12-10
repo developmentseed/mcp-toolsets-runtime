@@ -187,6 +187,7 @@ TOOLS = [search]  # required: non-empty list of tools
 # VIEWS = {"search": "gallery"}  # optional: tool_name -> view_id (see "UI views")
 # VIEW_CSP = {"gallery": {"resourceDomains": ["https://cdn.example.com"]}}  # optional
 # VISIBILITY = {"search": ["model"]}  # optional: tool_name -> who it is for
+# TITLES = {"search": {"title": "Search the catalogue", "argument": "query"}}  # optional
 # CREDENTIAL_HEADERS = ["X-My-Token"]  # optional: headers read off the transport
 ```
 
@@ -213,6 +214,17 @@ TOOLS = [search]  # required: non-empty list of tools
   it. The credential never enters the model context.
 - **`VIEWS`**, **`VIEW_CSP`** and **`VISIBILITY`**: see
   [UI views](#3-ui-views-rendered-by-any-mcp-apps-host).
+- **`TITLES`**: how a client shows a call of the tool to a person, for a chat
+  UI that lists what the agent is doing. `title` is a short line such as
+  *Search the catalogue*; `argument`, optional, names the input whose value
+  tells one call from the next, such as `query`. The runtime puts the title on
+  the MCP tool as `title` and as `annotations.title`, and the argument in
+  `_meta["io.developmentseed.toolsets/titleArgument"]`, since MCP has no field
+  for it. Both titles, because LangChain's MCP adapter keeps `annotations` and
+  `_meta` but drops the top-level `title`: an agent built on it reads
+  `tool.metadata["mcp"]["tool"]["annotations"]["title"]`. `/health` lists the
+  declarations under `titles`, and the index carries them per toolset. A tool
+  left out shows its name, as before.
 
 **A tool can ask the user.** When a tool needs something only the user can
 give, call `ask` with the question and a pydantic model of the answer:
@@ -416,6 +428,8 @@ a user's call:
 | every `VIEW_CSP` entry names a served view, with known fields and only origins | `load_view_csp` |
 | `VISIBILITY` maps tool names to non-empty lists of `"model"` and `"app"` | `load_visibility` |
 | every `VISIBILITY` entry names a real tool | `with_view_meta` |
+| `TITLES` maps tool names to `{"title": ...}`, optionally with an `"argument"` | `load_titles` |
+| every `TITLES` entry names a real tool, and an argument that tool takes | `with_title_meta` |
 | every `NotAuthored` sits on a parameter that exists | `with_state_meta` |
 
 What the runtime *can't* ship is the **list of toolsets**. Discovery is by
