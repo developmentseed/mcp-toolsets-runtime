@@ -214,6 +214,10 @@ async def example(name: str = "world") -> ExampleResult:
 
 TOOLS = [example]
 
+# How a chat UI names a call of this tool to a person, instead of its name, and
+# the argument whose value tells one call from the next (optional):
+TITLES = {"example": {"title": "Greet someone", "argument": "name"}}
+
 # Map a tool to a UI view. The view is built from ui/ into
 # src/__PKG__/views/<view-id>.html and rendered by any MCP Apps host (Claude.ai,
 # ChatGPT, ...), fed this tool's structuredContent. Views are progressive

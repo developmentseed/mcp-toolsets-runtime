@@ -38,6 +38,7 @@ from starlette.responses import JSONResponse, Response
 from mcp_runtime.budget import check_definitions
 from mcp_runtime.credentials import credential_middleware
 from mcp_runtime.declarations import state_declarations, with_state_meta
+from mcp_runtime.titles import load_titles, with_title_meta
 from mcp_runtime.bridge import to_mcp_tool
 from mcp_runtime.views import (
     load_view_csp,
@@ -214,6 +215,7 @@ def build_server(
     views = load_views(module_name)
     view_csp = load_view_csp(module_name, views)
     visibility = load_visibility(module_name)
+    titles = load_titles(module_name)
 
     mcp_tools = with_view_meta(
         toolset,
@@ -223,6 +225,7 @@ def build_server(
         visibility,
     )
     mcp_tools = with_state_meta(toolset, tools, mcp_tools)
+    mcp_tools = with_title_meta(module_name, mcp_tools, titles)
     check_definitions(toolset, mcp_tools)
     apps = views_extension(toolset, module_name, views, view_csp)
 
@@ -254,6 +257,9 @@ def build_server(
                 # Only the tools VISIBILITY names; the rest are the spec's
                 # default, for both the model and a view.
                 "visibility": visibility,
+                # Only the tools TITLES names; a client names the rest by
+                # their tool name.
+                "titles": titles,
             }
         )
 

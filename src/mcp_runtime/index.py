@@ -39,6 +39,7 @@ from mcp_runtime.discovery import (
     KubernetesDiscovery,
     ToolsetService,
 )
+from mcp_runtime.titles import TitleDeclaration
 
 __all__ = [
     "IndexSettings",
@@ -165,6 +166,22 @@ def read_visibility(visibility: Any) -> dict[str, list[str]]:
         return {}
 
 
+#: Parses a ``/health``'s ``titles``; see :func:`read_titles`.
+_TITLES = TypeAdapter(dict[str, TitleDeclaration])
+
+
+def read_titles(titles: Any) -> dict[str, TitleDeclaration]:
+    """A toolset's ``/health`` ``titles``, or ``{}`` if this index can't read it.
+
+    As :func:`read_views`: one entry that fails to parse must not take the
+    other toolsets' entries down with it.
+    """
+    try:
+        return _TITLES.validate_python(titles or {})
+    except ValidationError:
+        return {}
+
+
 class ToolsetEntry(BaseModel):
     """One deployed toolset in the directory.
 
@@ -173,7 +190,8 @@ class ToolsetEntry(BaseModel):
     connection. ``views`` maps each view id the toolset serves to what it
     declares about it; a toolset on a runtime older than the field lists none.
     ``visibility`` maps each tool its ``VISIBILITY`` names to who it is for
-    (``"model"``, ``"app"``); a tool it leaves out is for both.
+    (``"model"``, ``"app"``); a tool it leaves out is for both. ``titles``
+    maps each tool its ``TITLES`` names to its display title and argument.
     """
 
     name: str
@@ -184,6 +202,7 @@ class ToolsetEntry(BaseModel):
     state: StateDeclarations = StateDeclarations()
     views: dict[str, ViewDeclarations] = {}
     visibility: dict[str, list[str]] = {}
+    titles: dict[str, TitleDeclaration] = {}
 
 
 class Connection(BaseModel):
@@ -227,6 +246,7 @@ async def describe(
         state=StateDeclarations(**(health.get("state") or {})),
         views=read_views(health.get("views")),
         visibility=read_visibility(health.get("visibility")),
+        titles=read_titles(health.get("titles")),
     )
 
 

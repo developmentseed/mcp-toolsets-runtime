@@ -46,6 +46,7 @@ from pydantic_settings import BaseSettings, NoDecode
 
 from mcp_runtime.declarations import state_declarations
 from mcp_runtime.index import Connection, Index, StateDeclarations, ToolsetEntry
+from mcp_runtime.titles import load_titles
 from mcp_runtime.views import (
     load_view_csp,
     load_views,
@@ -153,6 +154,7 @@ def build_local_app(
                 state=StateDeclarations(**state_declarations(name, tools)),
                 views=view_declarations(views, view_csp),
                 visibility=load_visibility(module_name),
+                titles=load_titles(module_name),
             )
         )
 
