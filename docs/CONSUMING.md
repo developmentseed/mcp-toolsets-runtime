@@ -223,8 +223,9 @@ TOOLS = [search]  # required: non-empty list of tools
   for it. Both titles, because LangChain's MCP adapter keeps `annotations` and
   `_meta` but drops the top-level `title`: an agent built on it reads
   `tool.metadata["mcp"]["tool"]["annotations"]["title"]`. `/health` lists the
-  declarations under `titles`, and the index carries them per toolset. A tool
-  left out shows its name, as before.
+  declarations under `titles`, the index carries them per toolset, and the
+  agent API's `GET /connections` lists them per tool. A tool left out shows its
+  name, as before.
 
 **A tool can ask the user.** When a tool needs something only the user can
 give, call `ask` with the question and a pydantic model of the answer:
@@ -1501,6 +1502,11 @@ on a client of its own.
 **`GET /connections` is the one route that is not about a conversation.** It
 answers the two questions a client has before there is one: what can this agent
 do, and what does it need from me?
+
+Each tool comes with the `title` and `argument` its toolset declares in
+`TITLES`, or `null` for both. A chat showing what the agent is doing names a
+call *Search the catalogue: ERA5* rather than `search(query="ERA5")`, and a
+tool with no title by its name.
 
 Credential headers are reported with a `supplied` flag rather than a value. A
 deployment holding one shared key should not make every visitor paste it. A

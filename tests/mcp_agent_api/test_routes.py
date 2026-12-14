@@ -43,6 +43,7 @@ from mcp_agent_api import routes
 from mcp_agent_api.refresh import REFRESH_VAR
 from mcp_runtime.credentials import credential_from_header
 from mcp_runtime.server import build_server
+from mcp_runtime.titles import TITLE_ARGUMENT_META_KEY
 from mcp_runtime.tool_result import ToolResult
 from mcp_state import SERVER_METADATA_KEY, with_server_name
 from mcp_agent_api.routes import (
@@ -1720,6 +1721,52 @@ async def test_the_connections_route_names_what_the_agent_is_connected_to():
     ]
     assert [tool["name"] for tool in found["tools"]] == [
         tool.name for tool in built.tools
+    ]
+
+
+def _titled(name: str, mcp_tool: dict[str, Any]) -> BaseTool:
+    """A tool as LangChain's MCP adapter hands it over: the MCP tool's
+    ``annotations`` and ``_meta`` under ``metadata["mcp"]["tool"]``."""
+
+    @tool(name)
+    def titled(q: str) -> str:
+        """A tool."""
+        return q
+
+    titled.metadata = {"mcp": {"tool": mcp_tool}}
+    return titled
+
+
+async def test_the_connections_route_says_how_to_show_each_tool_call():
+    """A chat lists what the agent is doing by these titles, so a client reads
+    them off the deployment rather than keeping its own map of tool names.
+    """
+    built = _built(
+        tools=[
+            _titled(
+                "search",
+                {
+                    "annotations": {"title": "Search the catalogue"},
+                    "_meta": {TITLE_ARGUMENT_META_KEY: "q"},
+                },
+            ),
+            _titled("check", {"annotations": {"title": "Check your key"}}),
+            # Unreadable or absent: shown by its name.
+            _titled(
+                "odd",
+                {"annotations": {"title": 3}, "_meta": {TITLE_ARGUMENT_META_KEY: "q"}},
+            ),
+            _titled("plain", {}),
+        ]
+    )
+    async with _client(built) as client:
+        found = (await client.get("/connections")).json()
+
+    assert [(t["name"], t["title"], t["argument"]) for t in found["tools"]] == [
+        ("search", "Search the catalogue", "q"),
+        ("check", "Check your key", None),
+        ("odd", None, None),
+        ("plain", None, None),
     ]
 
 
