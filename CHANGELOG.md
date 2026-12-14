@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.15.0...mcp-toolsets-runtime-v0.15.1) (2026-12-14)
+
+
+### Features
+
+* **runtime:** stamp display titles on tools that declare TITLES ([#298](https://github.com/developmentseed/mcp-toolsets-runtime/issues/298)) ([aedbffc](https://github.com/developmentseed/mcp-toolsets-runtime/commit/aedbffc37f0b02adb57fbd975f3f6865f7ff724a))
+
 ## [0.15.0](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.14.2...mcp-toolsets-runtime-v0.15.0) (2026-12-04)
 
 
