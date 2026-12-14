@@ -185,6 +185,10 @@ async def example(query: str) -> ToolResult:
 
 
 TOOLS = [example]
+
+# How a chat UI names a call of a tool to a person, instead of its name, and
+# the argument whose value tells one call from the next (optional):
+# TITLES = {"example": {"title": "Echo a query", "argument": "query"}}
 '''
 
 TOOLS_PY_UI = '''\
@@ -214,9 +218,9 @@ async def example(name: str = "world") -> ExampleResult:
 
 TOOLS = [example]
 
-# How a chat UI names a call of this tool to a person, instead of its name, and
+# How a chat UI names a call of a tool to a person, instead of its name, and
 # the argument whose value tells one call from the next (optional):
-TITLES = {"example": {"title": "Greet someone", "argument": "name"}}
+# TITLES = {"example": {"title": "Greet someone", "argument": "name"}}
 
 # Map a tool to a UI view. The view is built from ui/ into
 # src/__PKG__/views/<view-id>.html and rendered by any MCP Apps host (Claude.ai,

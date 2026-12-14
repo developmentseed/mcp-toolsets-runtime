@@ -222,10 +222,9 @@ TOOLS = [search]  # required: non-empty list of tools
   `_meta["io.developmentseed.toolsets/titleArgument"]`, since MCP has no field
   for it. Both titles, because LangChain's MCP adapter keeps `annotations` and
   `_meta` but drops the top-level `title`: an agent built on it reads
-  `tool.metadata["mcp"]["tool"]["annotations"]["title"]`. `/health` lists the
-  declarations under `titles`, the index carries them per toolset, and the
-  agent API's `GET /connections` lists them per tool. A tool left out shows its
-  name, as before.
+  `tool.metadata["mcp"]["tool"]["annotations"]["title"]`. The agent API's
+  `GET /connections` lists them per tool. A tool left out shows its name, as
+  before.
 
 **A tool can ask the user.** When a tool needs something only the user can
 give, call `ask` with the question and a pydantic model of the answer:

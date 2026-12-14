@@ -257,9 +257,6 @@ def build_server(
                 # Only the tools VISIBILITY names; the rest are the spec's
                 # default, for both the model and a view.
                 "visibility": visibility,
-                # Only the tools TITLES names; a client names the rest by
-                # their tool name.
-                "titles": titles,
             }
         )
 

@@ -6,15 +6,11 @@ Uses a synthetic tools module, so the tests never import a real toolset.
 import sys
 import types
 
-import httpx
 import pytest
 from langchain_core.tools import tool
 from mcp.types import ToolAnnotations
-from starlette.testclient import TestClient
 
-import mcp_runtime.index
 from mcp_runtime.bridge import to_mcp_tool
-from mcp_runtime.discovery import ToolsetService
 from mcp_runtime.server import build_server
 from mcp_runtime.titles import (
     TITLE_ARGUMENT_META_KEY,
@@ -143,7 +139,7 @@ def test_with_title_meta_refuses_an_unknown_argument():
         )
 
 
-async def test_build_server_stamps_titles_and_lists_them(monkeypatch):
+async def test_build_server_stamps_titles(monkeypatch):
     toolset_with_titles(monkeypatch, "titled", {"search": SEARCH})
     server = build_server("titled", module_name="titled.tools")
 
@@ -155,53 +151,8 @@ async def test_build_server_stamps_titles_and_lists_them(monkeypatch):
     assert listed["search"].meta == {TITLE_ARGUMENT_META_KEY: "query"}
     assert listed["ping"].title is None
 
-    with TestClient(server.streamable_http_app()) as client:
-        assert client.get("/health").json()["titles"] == {"search": SEARCH}
-
 
 def test_build_server_refuses_a_title_for_an_unknown_tool(monkeypatch):
     toolset_with_titles(monkeypatch, "typo", {"serch": SEARCH})
     with pytest.raises(RuntimeError, match="'serch'"):
         build_server("typo", module_name="typo.tools")
-
-
-def test_health_of_a_toolset_without_titles(monkeypatch):
-    toolset_with_titles(monkeypatch, "untitled")
-    server = build_server("untitled", module_name="untitled.tools")
-    with TestClient(server.streamable_http_app()) as client:
-        assert client.get("/health").json()["titles"] == {}
-
-
-async def describe(health_json: dict) -> mcp_runtime.index.ToolsetEntry:
-    """The index's entry for a toolset whose ``/health`` answers ``health_json``."""
-
-    def health(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=health_json)
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(health)) as client:
-        return await mcp_runtime.index.describe(
-            client,
-            ToolsetService("docs", "http://mcp-docs:8000"),
-            "https://mcp.example.com",
-        )
-
-
-async def test_the_index_carries_titles_from_health():
-    entry = await describe(
-        {"status": "ok", "tools": ["search"], "titles": {"search": SEARCH}}
-    )
-    assert entry.model_dump()["titles"] == {"search": SEARCH}
-
-
-async def test_the_index_lists_no_titles_for_an_older_toolset():
-    entry = await describe({"status": "ok", "tools": ["search"]})
-    assert entry.titles == {}
-
-
-@pytest.mark.parametrize("titles", [["search"], {"search": "Search"}, {"search": {}}])
-async def test_the_index_survives_titles_it_cannot_read(titles):
-    """One toolset's odd ``titles`` costs it its titles, not the whole index."""
-    entry = await describe({"status": "ok", "tools": ["search"], "titles": titles})
-    assert entry.status == "ok"
-    assert entry.tools == ["search"]
-    assert entry.titles == {}
