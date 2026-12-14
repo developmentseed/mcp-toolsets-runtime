@@ -29,6 +29,7 @@ from mcp_state import (
     restore_structured,
 )
 from mcp_state.state import StateEntry, authored, entry_for
+from mcp_runtime.titles import TITLE_ARGUMENT_META_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +140,23 @@ def visibility_of(tool: BaseTool) -> tuple[str, ...]:
         declared,
     )
     return ()
+
+
+def title_of(tool: BaseTool) -> tuple[str | None, str | None]:
+    """The display title and argument ``tool``'s toolset declares in ``TITLES``.
+
+    The title is read from ``annotations.title``, not the MCP tool's top-level
+    ``title``: LangChain's MCP adapter keeps only the first, under
+    ``metadata["mcp"]["tool"]``. ``(None, None)`` for a tool with no title; a
+    client shows it by its name.
+    """
+    metadata = getattr(tool, "metadata", None) or {}
+    annotations = ((metadata.get("mcp") or {}).get("tool") or {}).get("annotations")
+    title = annotations.get("title") if isinstance(annotations, dict) else None
+    if not isinstance(title, str) or not title:
+        return None, None
+    argument = tool_meta(tool).get(TITLE_ARGUMENT_META_KEY)
+    return title, argument if isinstance(argument, str) else None
 
 
 def for_model(tools: Iterable[BaseTool]) -> list[BaseTool]:

@@ -134,7 +134,7 @@ from langchain_core.messages import BaseMessage
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from mcp_agent.host import view_sources, view_uri_for, visibility_of
+from mcp_agent.host import title_of, view_sources, view_uri_for, visibility_of
 from mcp_agent.main import (
     LimitSettings,
     answer_citations,
@@ -558,6 +558,22 @@ class ToolInfo(BaseModel):
 
     name: str
     description: str = ""
+    title: str | None = Field(
+        default=None,
+        description=(
+            "A short line a person reads for a call of this tool, such as "
+            '"Search the documentation", from its toolset\'s `TITLES`. None '
+            "when it declares none: show the tool by its name."
+        ),
+    )
+    argument: str | None = Field(
+        default=None,
+        description=(
+            "The input whose value tells one call from the next, such as "
+            '`query`, shown beside the title as "<title>: <value>". None when '
+            "the toolset names none."
+        ),
+    )
 
 
 class ConnectionsResponse(BaseModel):
@@ -1611,8 +1627,14 @@ def create_router(
         return {
             "toolsets": toolsets,
             "tools": [
-                {"name": tool.name, "description": tool.description or ""}
+                {
+                    "name": tool.name,
+                    "description": tool.description or "",
+                    "title": title,
+                    "argument": argument,
+                }
                 for tool in agent.tools
+                for title, argument in [title_of(tool)]
             ],
         }
 

@@ -52,10 +52,13 @@ under `[tool.mcp-toolset] deployment-config`.
 
 ### 2. Write the tools
 
-`tools.py` must export `TOOLS`, a non-empty list. Three exports are optional:
+`tools.py` must export `TOOLS`, a non-empty list. Five exports are optional:
 `VIEWS` maps a tool name to a view id, `VIEW_CSP` lists the origins a view
-fetches from (tiles, an API, a CDN), which the host blocks otherwise, and
-`CREDENTIAL_HEADERS` lists the HTTP headers the tools read. (#2, #3a)
+fetches from (tiles, an API, a CDN), which the host blocks otherwise,
+`VISIBILITY` says whether a tool is for the model, a view or both,
+`TITLES` gives a tool the title a chat UI shows a person for a call, and the
+argument that tells one call from the next, and `CREDENTIAL_HEADERS` lists the
+HTTP headers the tools read. (#2, #3a)
 
 Each tool:
 
