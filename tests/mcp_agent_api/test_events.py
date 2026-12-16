@@ -683,3 +683,22 @@ async def test_a_retry_notice_goes_out_before_the_answer(monkeypatch):
     )
     order = _types(events)
     assert order.index("ACTIVITY_SNAPSHOT") < order.index("TEXT_MESSAGE_START")
+
+
+async def test_a_provider_that_never_answers_is_named_in_the_run_error(monkeypatch):
+    """A ``UserFacingError`` is said as it is, with its code: here the retry
+    giving up, through the real agent and stream."""
+    monkeypatch.setattr("mcp_agent.model_retry.asyncio.sleep", AsyncMock())
+    agent = with_session_state(
+        Scripted(script=[("", STALL)] * 3),
+        [],
+        checkpointer=InMemorySaver(),
+        interrupt_gate=False,
+    )
+    events = await _events(agent)
+
+    assert events[-1].type.value == "RUN_ERROR"
+    assert events[-1].code == "provider_unavailable"
+    assert events[-1].message.startswith(
+        "The AI model provider did not respond, 3 times in a row."
+    )

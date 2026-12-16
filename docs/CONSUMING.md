@@ -1183,6 +1183,15 @@ fields are `reason` (`busy` or `stalled`), `status`, `wait`, `attempt` and
 `attempts`. Another middleware or a tool can send its own with
 `mcp_agent.notices.notify`.
 
+When the last attempt fails the same way, it raises `ProviderUnavailable`
+(`mcp_agent.errors`), from the provider's error, and the run ends in
+`RUN_ERROR` with code `provider_unavailable` and its message: "The AI model
+provider did not respond, 3 times in a row. The problem is on their side:
+please try again in a few minutes." The API usually sends `RUN_ERROR` with only
+a fixed sentence, since an exception's text can be a provider's raw response. A
+`UserFacingError` is the exception: its message and `code` go to the client as
+they stand, so a host can raise its own with a sentence written for the user.
+
 It allows one run per thread at a time ([5c](#5c-the-routes)), using the lock
 that matches `MCP_AGENT_CHECKPOINT`. That is an in-process lock for the
 in-memory checkpointer, and a PostgreSQL advisory lock for a Postgres one. With

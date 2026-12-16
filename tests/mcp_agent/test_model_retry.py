@@ -14,6 +14,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from mcp_agent.main import with_session_state
 from mcp_agent.model_retry import RETRYING, RetryModel, RetrySettings, model_retry
+from mcp_agent.errors import ProviderUnavailable
 from mcp_agent.notices import Notice
 from mcp_agent.streaming import stream_turn
 
@@ -201,11 +202,23 @@ async def test_reasoning_that_streamed_does_not_stop_a_retry(monkeypatch):
     assert model.calls == 2
 
 
-async def test_a_model_stalled_throughout_still_fails(monkeypatch):
+async def test_a_model_stalled_throughout_fails_saying_why(monkeypatch):
     outcome, model, _ = await _run([("", STALL)] * 5, monkeypatch)
 
-    assert outcome is STALL
+    assert isinstance(outcome, ProviderUnavailable)
+    assert outcome.__cause__ is STALL
+    assert str(outcome) == (
+        "The AI model provider did not respond, 3 times in a row. The problem is"
+        " on their side: please try again in a few minutes."
+    )
     assert model.calls == 3
+
+
+async def test_a_provider_busy_throughout_names_its_status(monkeypatch):
+    outcome, _, _ = await _run([("", _status(503))] * 3, monkeypatch)
+
+    assert isinstance(outcome, ProviderUnavailable)
+    assert str(outcome).startswith("The AI model provider was busy (503), 3 times")
 
 
 async def test_an_sdk_status_counts_once_it_is_listed(monkeypatch):
@@ -293,7 +306,7 @@ async def test_no_notice_when_the_retries_are_spent(monkeypatch):
     )
     notices: list[Notice] = []
 
-    with pytest.raises(httpx.ReadTimeout):
+    with pytest.raises(ProviderUnavailable):
         async for event in stream_turn(agent, "hi", thread_id="t"):
             if isinstance(event, Notice):
                 notices.append(event)

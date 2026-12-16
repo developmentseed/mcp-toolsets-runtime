@@ -76,6 +76,7 @@ from ag_ui.core import (
 from langchain_core.tools import BaseTool
 from pydantic import ValidationError
 
+from mcp_agent.errors import UserFacingError
 from mcp_agent.host import step_input, view_uri_for
 from mcp_agent.interrupts import INPUT_REQUIRED, PendingInterrupt
 from mcp_agent.notices import Notice
@@ -99,7 +100,7 @@ ANSWER_CITATIONS = "answer.citations"
 ANSWER_FOLLOW_UPS = "answer.follow_ups"
 RUN_NOTICE = "run.notice"
 
-#: The ``RUN_ERROR`` message for every failed turn. Never the exception's text,
+#: The ``RUN_ERROR`` message for a failed turn. Never the exception's text,
 #: which can carry a provider's raw response; that goes to the log instead.
 RUN_FAILED = "The assistant could not answer. Please try again."
 
@@ -370,6 +371,8 @@ async def agui_events(
     that opened an SSE connection gets told, rather than watching it close. The
     client is told only :data:`RUN_FAILED`; the exception is logged here with
     the thread and run ids, since its text can be a provider's raw response.
+    A :class:`~mcp_agent.errors.UserFacingError` is the exception: its message
+    and ``code`` go to the client as they stand.
     """
     yield RunStartedEvent(thread_id=thread_id, run_id=run_id)
 
@@ -507,7 +510,7 @@ async def agui_events(
                     interrupts = [
                         agui_interrupt(pending) for pending in event.result.interrupts
                     ]
-    except Exception:  # noqa: BLE001 - the client is owed an end to the run
+    except Exception as error:  # noqa: BLE001 - the client is owed an end to the run
         # Close an open message first: RUN_ERROR while a text message is
         # still open is rejected by the client's verifier.
         if open_message is not None:
@@ -518,7 +521,10 @@ async def agui_events(
             thread_id,
             extra={"thread_id": thread_id, "run_id": run_id},
         )
-        yield RunErrorEvent(message=RUN_FAILED)
+        if isinstance(error, UserFacingError):
+            yield RunErrorEvent(message=str(error), code=error.code)
+        else:
+            yield RunErrorEvent(message=RUN_FAILED)
         return
 
     if history is not None:
