@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.2](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.15.1...mcp-toolsets-runtime-v0.15.2) (2026-12-16)
+
+
+### Features
+
+* **agent:** ask the model again when its provider is busy or stalls ([#290](https://github.com/developmentseed/mcp-toolsets-runtime/issues/290)) ([cdef005](https://github.com/developmentseed/mcp-toolsets-runtime/commit/cdef0058864f4313839e0df11b4062e67a9dc5e9))
+
 ## [0.15.1](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.15.0...mcp-toolsets-runtime-v0.15.1) (2026-12-14)
 
 
