@@ -7,6 +7,7 @@ from a tool publishing a geometry to the wire event a browser would receive.
 
 import json
 from typing import Any
+from unittest.mock import AsyncMock
 
 from ag_ui.core import UserMessage
 from ag_ui.encoder import EventEncoder
@@ -22,6 +23,7 @@ from mcp_agent_api.events import (
     ANSWER_FOLLOW_UPS,
     MCP_VIEW,
     RUN_FAILED,
+    RUN_NOTICE,
     STATE_CONSUMED,
     STATE_NAMESPACE,
     STATE_PUBLISHED,
@@ -29,6 +31,7 @@ from mcp_agent_api.events import (
     state_metadata,
     state_patch,
 )
+from tests.mcp_agent.test_model_retry import STALL, Scripted
 from tests.mcp_agent.test_streaming import (
     AOI,
     STATE_KEY,
@@ -653,3 +656,30 @@ async def test_the_whole_run_encodes_as_sse():
     assert '"messageId"' in wire
     assert '"activityType"' in wire
     assert '"toolCallId"' in wire
+
+
+async def test_a_retry_notice_goes_out_before_the_answer(monkeypatch):
+    """A ``run.notice`` per wait, ahead of the answer it was waiting for."""
+    monkeypatch.setattr("mcp_agent.model_retry.asyncio.sleep", AsyncMock())
+    agent = with_session_state(
+        Scripted(script=[("", STALL)]),
+        [],
+        checkpointer=InMemorySaver(),
+        interrupt_gate=False,
+    )
+    events = await _events(agent)
+
+    notices = [
+        event
+        for event in events
+        if event.type.value == "ACTIVITY_SNAPSHOT" and event.activity_type == RUN_NOTICE
+    ]
+    assert len(notices) == 1
+    assert notices[0].content["kind"] == "model.retrying"
+    assert (
+        notices[0]
+        .content["display"]
+        .startswith("The AI model provider is not responding.")
+    )
+    order = _types(events)
+    assert order.index("ACTIVITY_SNAPSHOT") < order.index("TEXT_MESSAGE_START")

@@ -36,6 +36,8 @@ from langchain_core.tracers.context import register_configure_hook
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from mcp_agent.notices import Notice, notify
+
 #: The HTTP statuses of a provider that is busy, not of a request it refused.
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 
@@ -122,6 +124,41 @@ def worth_retrying(
     )
 
 
+#: The ``kind`` of the :class:`~mcp_agent.notices.Notice` sent before each wait.
+RETRYING = "model.retrying"
+
+
+def retrying_notice(
+    error: BaseException, wait: float, attempt: int, attempts: int
+) -> Notice:
+    """What to tell the user before waiting ``wait`` seconds to ask again.
+
+    ``attempt`` is the one about to be made, counting the first, of
+    ``attempts`` in all.
+    """
+    status = next(
+        (code for cause in _causes(error) if (code := _status(cause)) is not None),
+        None,
+    )
+    seconds = round(wait)
+    when = f"Trying again in {seconds} s, attempt {attempt} of {attempts}."
+    if status is None:
+        reason, said = "stalled", "The AI model provider is not responding."
+    else:
+        reason, said = "busy", f"The AI model provider is busy ({status})."
+    return Notice(
+        kind=RETRYING,
+        display=f"{said} {when}",
+        detail={
+            "reason": reason,
+            "status": status,
+            "wait": seconds,
+            "attempt": attempt,
+            "attempts": attempts,
+        },
+    )
+
+
 class _Streamed(AsyncCallbackHandler):
     """Notes whether a model call has streamed any text, which the user sees."""
 
@@ -153,7 +190,8 @@ class RetryModel(AgentMiddleware):
     """Ask the model again when its provider is busy or stalls, before any
     text of the answer has streamed. It waits ``delay`` seconds between
     attempts, or what a ``Retry-After`` header asks for, up to
-    :data:`MAX_RETRY_AFTER`. See the module docstring."""
+    :data:`MAX_RETRY_AFTER`, and tells the user before each wait with a
+    :data:`RETRYING` notice. See the module docstring."""
 
     def __init__(
         self, retries: int, delay: float, statuses: frozenset[int] = RETRY_STATUSES
@@ -179,11 +217,11 @@ class RetryModel(AgentMiddleware):
                 ):
                     raise
                 asked = retry_after(error)
+                wait = self.delay if asked is None else min(asked, MAX_RETRY_AFTER)
+                notify(retrying_notice(error, wait, attempt + 2, self.retries + 1))
             finally:
                 _streamed.reset(token)
-            await asyncio.sleep(
-                self.delay if asked is None else min(asked, MAX_RETRY_AFTER)
-            )
+            await asyncio.sleep(wait)
         raise AssertionError("unreachable")
 
 

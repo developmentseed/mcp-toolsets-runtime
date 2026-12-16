@@ -13,7 +13,8 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from langgraph.checkpoint.memory import InMemorySaver
 
 from mcp_agent.main import with_session_state
-from mcp_agent.model_retry import RetryModel, RetrySettings, model_retry
+from mcp_agent.model_retry import RETRYING, RetryModel, RetrySettings, model_retry
+from mcp_agent.notices import Notice
 from mcp_agent.streaming import stream_turn
 
 
@@ -253,3 +254,48 @@ async def test_a_streamed_turn_retries_only_before_text(
         result = "ReadTimeout"
 
     assert (result, model.calls) == (outcome, calls)
+
+
+async def test_a_streamed_turn_tells_the_user_before_each_wait(monkeypatch):
+    monkeypatch.setattr("mcp_agent.model_retry.asyncio.sleep", AsyncMock())
+    model = Scripted(script=[("", STALL), ("", _status(503))])
+    agent = with_session_state(
+        model, [], checkpointer=InMemorySaver(), interrupt_gate=False
+    )
+
+    notices = [
+        event
+        async for event in stream_turn(agent, "hi", thread_id="t")
+        if isinstance(event, Notice)
+    ]
+
+    assert [notice.display for notice in notices] == [
+        "The AI model provider is not responding. Trying again in 30 s,"
+        " attempt 2 of 3.",
+        "The AI model provider is busy (503). Trying again in 30 s, attempt 3 of 3.",
+    ]
+    assert notices[1].kind == RETRYING
+    assert notices[1].detail == {
+        "reason": "busy",
+        "status": 503,
+        "wait": 30,
+        "attempt": 3,
+        "attempts": 3,
+    }
+
+
+async def test_no_notice_when_the_retries_are_spent(monkeypatch):
+    """The last failure is the run's error, not a promise to try again."""
+    monkeypatch.setattr("mcp_agent.model_retry.asyncio.sleep", AsyncMock())
+    model = Scripted(script=[("", STALL)] * 3)
+    agent = with_session_state(
+        model, [], checkpointer=InMemorySaver(), interrupt_gate=False
+    )
+    notices: list[Notice] = []
+
+    with pytest.raises(httpx.ReadTimeout):
+        async for event in stream_turn(agent, "hi", thread_id="t"):
+            if isinstance(event, Notice):
+                notices.append(event)
+
+    assert [notice.detail["attempt"] for notice in notices] == [2, 3]

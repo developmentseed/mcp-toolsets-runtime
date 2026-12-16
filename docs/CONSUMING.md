@@ -805,6 +805,7 @@ turn ends. It yields, in order of arrival:
 | `ToolStarted` | `id`, `name`, and the `arguments` the model wrote |
 | `ToolFinished` | `id`, `name`, `content`, `artifact`, plus `received` (receipts for what session state supplied) and `published` (`{field: state key}` for what it stored) |
 | `StateChanged` | `state`, the session state after a tool wrote to it, accumulated |
+| `Notice` | `kind`, `display` and `detail`: something the user should know while they wait, such as a model call being asked again |
 | `TurnFinished` | `result`, the identical `TurnResult`, always last |
 
 ```python
@@ -1174,6 +1175,13 @@ asked again once text has streamed: the user has seen the answer start, and a
 second attempt would show it from the beginning. `with_session_state` and
 `build_agent` wire this in; `RetryModel` in `mcp_agent.model_retry` is the
 middleware.
+
+Before each wait it sends a `Notice` of kind `model.retrying`, which the API
+sends as a `run.notice` activity. Its `display` is a sentence such as "The AI
+model provider is busy (503). Trying again in 30 s, attempt 2 of 3."; its other
+fields are `reason` (`busy` or `stalled`), `status`, `wait`, `attempt` and
+`attempts`. Another middleware or a tool can send its own with
+`mcp_agent.notices.notify`.
 
 It allows one run per thread at a time ([5c](#5c-the-routes)), using the lock
 that matches `MCP_AGENT_CHECKPOINT`. That is an in-process lock for the
@@ -1565,6 +1573,7 @@ shows them in the right place, with no code to correlate them:
 | `mcp.view` | `toolCallId`, `tool`, `uri`: the `ui://` bundle, fetched separately and cached |
 | `answer.citations` | `ids`, sent after the answer, since that is where they belong |
 | `answer.follow_ups` | `questions`, sent after the answer (see [5h](#5h-follow-up-questions-follow_ups)) |
+| `run.notice` | `kind` plus its facts, sent while the user waits; not kept in the thread, so the run's closing `MESSAGES_SNAPSHOT` removes it, and a failed run, which sends none, leaves it above the error |
 
 Every activity carries a `display` string as well as its fields. A minimal
 client prints it. A custom one styles the fields and ignores it. For receipts,

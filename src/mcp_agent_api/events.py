@@ -78,6 +78,7 @@ from pydantic import ValidationError
 
 from mcp_agent.host import step_input, view_uri_for
 from mcp_agent.interrupts import INPUT_REQUIRED, PendingInterrupt
+from mcp_agent.notices import Notice
 from mcp_agent.streaming import (
     AnswerChunk,
     StateChanged,
@@ -96,6 +97,7 @@ STATE_PUBLISHED = "state.published"
 MCP_VIEW = "mcp.view"
 ANSWER_CITATIONS = "answer.citations"
 ANSWER_FOLLOW_UPS = "answer.follow_ups"
+RUN_NOTICE = "run.notice"
 
 #: The ``RUN_ERROR`` message for every failed turn. Never the exception's text,
 #: which can carry a provider's raw response; that goes to the log instead.
@@ -312,6 +314,13 @@ def citations_content(citations: Sequence[str]) -> dict[str, Any] | None:
     return {"ids": ids, "display": "Sources: " + ", ".join(ids)}
 
 
+def notice_content(notice: Notice) -> dict[str, Any]:
+    """The ``run.notice`` payload: the notice's ``kind``, its facts and its
+    ``display`` line. See :mod:`mcp_agent.notices` for why the thread does not
+    keep it."""
+    return {**notice.detail, "kind": notice.kind, "display": notice.display}
+
+
 def follow_ups_content(questions: Sequence[str]) -> dict[str, Any] | None:
     """The ``answer.follow_ups`` payload, or ``None`` when none were offered.
 
@@ -472,6 +481,9 @@ async def agui_events(
                     yield TextMessageContentEvent(
                         message_id=open_message, delta=event.text
                     )
+
+                case Notice():
+                    yield _activity(next_id("act"), RUN_NOTICE, notice_content(event))
 
                 case TurnFinished():
                     # A turn that ended without an answer still owes the

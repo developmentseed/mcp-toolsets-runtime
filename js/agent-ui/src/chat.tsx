@@ -2138,6 +2138,14 @@ export function Chat() {
                   disabled={running || elsewhere || pending.length > 0}
                   onAsk={(text) => void run(text)}
                 />
+              ) : (message as any).activityType === "run.notice" ? (
+                // Said while the user waits, such as a model call being asked
+                // again. The thread does not keep it, so the run's closing
+                // snapshot takes it away; a failed run leaves it above the
+                // error.
+                <p key={message.id} className="notice" role="status">
+                  {String((message as any).content?.display ?? "")}
+                </p>
               ) : (message as any).content?.uri && views ? (
                 // A view is the tool's answer, so it sits where an answer
                 // sits: a sibling of the messages at the same level, with no
