@@ -1,5 +1,7 @@
 """A busy or stalled provider is asked again, until text has streamed."""
 
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -19,12 +21,13 @@ class Stall(Exception):
     """Stands for any failure, as the model raises it."""
 
 
-def _status(code: int) -> httpx.HTTPStatusError:
+def _status(code: int, retry_after: str | None = None) -> httpx.HTTPStatusError:
     request = httpx.Request("POST", "https://api.mistral.ai/v1/chat/completions")
+    headers = {"retry-after": retry_after} if retry_after is not None else {}
     return httpx.HTTPStatusError(
         f"Error response {code}",
         request=request,
-        response=httpx.Response(code, request=request),
+        response=httpx.Response(code, request=request, headers=headers),
     )
 
 
@@ -135,6 +138,65 @@ async def test_a_timeout_a_provider_sdk_wrapped_is_asked_again(monkeypatch):
     outcome, model, _ = await _run([("", error)], monkeypatch)
 
     assert not isinstance(outcome, Exception)
+    assert model.calls == 2
+
+
+async def test_an_error_raised_while_handling_a_timeout_is_not_one(monkeypatch):
+    """Only ``raise ... from`` makes a cause; ``__context__`` is not followed."""
+    try:
+        try:
+            raise STALL
+        except httpx.ReadTimeout:
+            raise Stall("a bug in the handler")  # noqa: B904 - the case under test
+    except Stall as unrelated:
+        error = unrelated
+    outcome, model, _ = await _run([("", error)], monkeypatch)
+
+    assert outcome is error
+    assert model.calls == 1
+
+
+@pytest.mark.parametrize(("header", "wait"), [("5", 5), ("600", 120), ("soon", 30)])
+async def test_a_retry_after_header_sets_the_wait(monkeypatch, header, wait):
+    """Honoured up to 120 s; one that does not parse leaves the usual 30 s."""
+    _, model, waits = await _run([("", _status(429, header))], monkeypatch)
+
+    assert model.calls == 2
+    assert waits == [(wait,)]
+
+
+async def test_a_retry_after_date_is_read_as_the_time_until_it(monkeypatch):
+    when = datetime.now(UTC) + timedelta(seconds=10)
+    _, _, waits = await _run(
+        [("", _status(503, format_datetime(when, usegmt=True)))], monkeypatch
+    )
+
+    assert 0 < waits[0][0] <= 10
+
+
+class Reasoning(Scripted):
+    """Streams a reasoning block, which the user does not see, then stalls."""
+
+    async def _astream(self, *args: Any, **kwargs: Any) -> Any:
+        self.calls += 1
+        if self.calls == 1:
+            yield ChatGenerationChunk(
+                message=AIMessageChunk(content=[{"type": "reasoning", "text": "hmm"}])
+            )
+            raise STALL
+        yield ChatGenerationChunk(message=AIMessageChunk(content="answered"))
+
+
+async def test_reasoning_that_streamed_does_not_stop_a_retry(monkeypatch):
+    """Text is what the user is sent: the chunk's text blocks, nothing else."""
+    monkeypatch.setattr("mcp_agent.model_retry.asyncio.sleep", AsyncMock())
+    model = Reasoning()
+
+    async def handler(_request: Any) -> Any:
+        return [chunk async for chunk in model.astream("q")]
+
+    await RetryModel(retries=2, delay=30).awrap_model_call(None, handler)
+
     assert model.calls == 2
 
 

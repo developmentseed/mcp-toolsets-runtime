@@ -23,6 +23,8 @@ model_options` passes it to the model client.
 """
 
 import asyncio
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from typing import Annotated, Any
@@ -36,6 +38,10 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 #: The HTTP statuses of a provider that is busy, not of a request it refused.
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+#: The longest ``Retry-After`` honoured, in seconds. A provider asking for
+#: longer is asked again after this anyway: the user is already waiting.
+MAX_RETRY_AFTER = 120
 
 
 class RetrySettings(BaseSettings):
@@ -66,12 +72,14 @@ class RetrySettings(BaseSettings):
 
 def _causes(error: BaseException) -> list[BaseException]:
     """``error`` and what it was raised from. A provider's SDK can wrap the
-    ``httpx`` error, as the OpenAI and Anthropic clients wrap a timeout."""
+    ``httpx`` error, as the OpenAI and Anthropic clients wrap a timeout, with
+    ``raise ... from``. An error only raised while another was being handled
+    (``__context__``) is not one of its causes, so it is not followed."""
     chain: list[BaseException] = []
     current: BaseException | None = error
     while current is not None and current not in chain:
         chain.append(current)
-        current = current.__cause__ or current.__context__
+        current = current.__cause__
     return chain
 
 
@@ -82,6 +90,26 @@ def _status(error: BaseException) -> int | None:
     if status is None:
         status = getattr(getattr(error, "response", None), "status_code", None)
     return status if isinstance(status, int) else None
+
+
+def retry_after(error: BaseException) -> float | None:
+    """The seconds a provider's ``Retry-After`` header asks for, as a number
+    of seconds or an HTTP date, or ``None`` if it sent none that parses."""
+    for cause in _causes(error):
+        headers = getattr(getattr(cause, "response", None), "headers", None)
+        value = headers.get("retry-after") if headers is not None else None
+        if not isinstance(value, str):
+            continue
+        try:
+            return max(0.0, float(value))
+        except ValueError:
+            pass
+        try:
+            when = parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        return max(0.0, (when - datetime.now(UTC)).total_seconds())
+    return None
 
 
 def worth_retrying(
@@ -103,14 +131,15 @@ class _Streamed(AsyncCallbackHandler):
     async def on_llm_new_token(
         self, token: str | list[str | dict[str, Any]], **kwargs: Any
     ) -> None:
-        # A list is content blocks; only text blocks reach the user, not
-        # reasoning or a tool call's arguments.
-        if isinstance(token, list):
-            token = "".join(
-                block if isinstance(block, str) else str(block.get("text") or "")
-                for block in token
-            )
-        if token:
+        # The chunk's ``text`` is what :func:`mcp_agent.streaming.stream_turn`
+        # sends the user: text blocks only, not reasoning or a tool call's
+        # arguments. A model streaming without chunks only has the token.
+        message = getattr(kwargs.get("chunk"), "message", None)
+        if message is not None:
+            text = str(getattr(message, "text", "") or "")
+        else:
+            text = token if isinstance(token, str) else ""
+        if text:
             self.text = True
 
 
@@ -122,7 +151,9 @@ register_configure_hook(_streamed, inheritable=True)
 
 class RetryModel(AgentMiddleware):
     """Ask the model again when its provider is busy or stalls, before any
-    text of the answer has streamed. See the module docstring."""
+    text of the answer has streamed. It waits ``delay`` seconds between
+    attempts, or what a ``Retry-After`` header asks for, up to
+    :data:`MAX_RETRY_AFTER`. See the module docstring."""
 
     def __init__(
         self, retries: int, delay: float, statuses: frozenset[int] = RETRY_STATUSES
@@ -147,9 +178,12 @@ class RetryModel(AgentMiddleware):
                     or not worth_retrying(error, self.statuses)
                 ):
                     raise
+                asked = retry_after(error)
             finally:
                 _streamed.reset(token)
-            await asyncio.sleep(self.delay)
+            await asyncio.sleep(
+                self.delay if asked is None else min(asked, MAX_RETRY_AFTER)
+            )
         raise AssertionError("unreachable")
 
 

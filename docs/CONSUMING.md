@@ -1166,6 +1166,7 @@ A model call whose provider is busy or stalls is asked again. Busy is an HTTP
 status in `MCP_AGENT_MODEL_RETRY_STATUSES` (default `429,500,502,503,504`; add
 `529` for Anthropic's "overloaded"), whichever client raised it. `MCP_AGENT_MODEL_RETRIES` (default `2`) is how many times, `0` for never,
 and `MCP_AGENT_MODEL_RETRY_DELAY` (default `30`) the seconds between attempts.
+A provider's `Retry-After` header replaces the delay, up to 120 s.
 A stall is a read that waits longer than `MCP_AGENT_MODEL_TIMEOUT` (default
 `60`) for the next bytes, which `model_options()` passes to the model client.
 It is the wait between bytes, not a limit on the whole answer. A call is never
