@@ -37,6 +37,7 @@ from langchain_core.messages import AIMessageChunk, BaseMessage, HumanMessage
 
 from mcp_agent.interrupts import is_replayed, pending, turn_input
 from mcp_agent.main import TurnResult, answer_citations, answer_follow_ups
+from mcp_agent.notices import Notice
 from mcp_runtime.declarations import NAMESPACE_SEP
 from mcp_state import CAPTURED_ARTIFACT_KEY, receipts_of
 from mcp_state.receipts import Receipt
@@ -138,7 +139,9 @@ class TurnFinished:
 
 
 #: Anything :func:`stream_turn` yields.
-TurnEvent = AnswerChunk | ToolStarted | ToolFinished | StateChanged | TurnFinished
+TurnEvent = (
+    AnswerChunk | ToolStarted | ToolFinished | StateChanged | Notice | TurnFinished
+)
 
 
 def _published(artifact: Any) -> dict[str, str]:
@@ -286,10 +289,16 @@ async def stream_turn(
     async for mode, payload in agent.astream(
         cast(Any, graph_input),
         cast(Any, merged),
-        stream_mode=["updates", "messages"],
+        stream_mode=["updates", "messages", "custom"],
     ):
         if (token := _is_token(mode, payload)) is not None:
             yield token
+            continue
+        # The custom channel carries whatever a node writes to it; only a
+        # Notice is ours to pass on.
+        if mode == "custom":
+            if isinstance(payload, Notice):
+                yield payload
             continue
         if mode != "updates" or not isinstance(payload, dict):
             continue
