@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.5](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.15.4...mcp-toolsets-runtime-v0.15.5) (2026-12-16)
+
+
+### Documentation
+
+* add the middleware animation ([#307](https://github.com/developmentseed/mcp-toolsets-runtime/issues/307)) ([126a489](https://github.com/developmentseed/mcp-toolsets-runtime/commit/126a48989841ed51f9982aeca671827e042ac83f))
+
 ## [0.15.4](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.15.3...mcp-toolsets-runtime-v0.15.4) (2026-12-16)
 
 
