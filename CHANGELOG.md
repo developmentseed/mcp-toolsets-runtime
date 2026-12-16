@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.4](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.15.3...mcp-toolsets-runtime-v0.15.4) (2026-12-16)
+
+
+### Features
+
+* **agent:** say why a run failed when the model provider never answered ([#305](https://github.com/developmentseed/mcp-toolsets-runtime/issues/305)) ([4e273c1](https://github.com/developmentseed/mcp-toolsets-runtime/commit/4e273c16c2dcda7a139047b9e326d38547ab0a59))
+
 ## [0.15.3](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.15.2...mcp-toolsets-runtime-v0.15.3) (2026-12-16)
 
 
