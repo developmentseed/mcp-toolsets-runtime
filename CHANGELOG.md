@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.3](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.15.2...mcp-toolsets-runtime-v0.15.3) (2026-12-16)
+
+
+### Features
+
+* **agent:** tell the user while a model call waits to be asked again ([#303](https://github.com/developmentseed/mcp-toolsets-runtime/issues/303)) ([0a43f45](https://github.com/developmentseed/mcp-toolsets-runtime/commit/0a43f45e7e6a1428be5b82b1ae82505c9b7be209))
+
 ## [0.15.2](https://github.com/developmentseed/mcp-toolsets-runtime/compare/mcp-toolsets-runtime-v0.15.1...mcp-toolsets-runtime-v0.15.2) (2026-12-16)
 
 
