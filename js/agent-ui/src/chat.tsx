@@ -246,9 +246,11 @@ type Snapshot = Record<string, StateEntry>;
  */
 const TOOL_STATE = "toolState";
 
-/** What a reader is told when a run fails, whatever the cause. The cause stays
- * out of the page: it can be a provider's raw response. The server logs it
- * against the thread id, which is in this page's URL. */
+/** What a reader is told when a run fails and the server did not say why,
+ * as when the request itself failed. The server says why only when its
+ * reason is written for the user (a `UserFacingError`); otherwise it sends
+ * this same sentence, and logs the cause against the thread id, which is in
+ * this page's URL. */
 const RUN_FAILED = "The assistant could not answer. Please try again.";
 
 /** One JSON Patch operation, as `STATE_DELTA` carries them. */
@@ -1679,16 +1681,17 @@ export function Chat() {
         ),
       );
 
-    const failed = () => {
+    const failed = (reason: string = RUN_FAILED) => {
       agent.addMessage({
         id: crypto.randomUUID(),
         role: "assistant",
-        content: RUN_FAILED,
+        content: reason,
       });
       setMessages([...agent.messages]);
     };
     // `RUN_ERROR` does not reject `runAgent`: the run ends as if it finished.
-    let errored = false;
+    // Its message is the reason to show.
+    let errored = null as string | null;
 
     try {
       // One subscriber, called after each event is applied. Rendering from
@@ -1710,8 +1713,8 @@ export function Chat() {
         // the run that finished it, as the server's turns route does.
         onRunStartedEvent: ({ event }) =>
           patch((turn) => ({ ...turn, runId: event.runId })),
-        onRunErrorEvent: () => {
-          errored = true;
+        onRunErrorEvent: ({ event }) => {
+          errored = event.message || RUN_FAILED;
         },
         // Session state arrives on AG-UI's standard `state` channel as
         // patches, every one of them under `toolState`. Each entry carries
@@ -1729,7 +1732,7 @@ export function Chat() {
           }));
         },
       });
-      if (errored) failed();
+      if (errored !== null) failed(errored);
       return false;
     } catch (error) {
       if (refusedAsBusy(error)) return "busy";

@@ -36,6 +36,7 @@ from langchain_core.tracers.context import register_configure_hook
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from mcp_agent.errors import ProviderUnavailable
 from mcp_agent.notices import Notice, notify
 
 #: The HTTP statuses of a provider that is busy, not of a request it refused.
@@ -124,6 +125,32 @@ def worth_retrying(
     )
 
 
+def _first_status(error: BaseException) -> int | None:
+    """The HTTP status of ``error`` or of what it was raised from, if any."""
+    return next(
+        (code for cause in _causes(error) if (code := _status(cause)) is not None),
+        None,
+    )
+
+
+def gave_up(error: BaseException, attempts: int) -> ProviderUnavailable:
+    """What the user is told once ``attempts`` calls were all busy or stalled.
+
+    Says whose problem it is and what to do, since the user cannot fix it and
+    asking again at once is likely to fail the same way.
+    """
+    status = _first_status(error)
+    said = (
+        f"The AI model provider was busy ({status})"
+        if status is not None
+        else "The AI model provider did not respond"
+    )
+    return ProviderUnavailable(
+        f"{said}, {attempts} times in a row. The problem is on their side:"
+        " please try again in a few minutes."
+    )
+
+
 #: The ``kind`` of the :class:`~mcp_agent.notices.Notice` sent before each wait.
 RETRYING = "model.retrying"
 
@@ -136,10 +163,7 @@ def retrying_notice(
     ``attempt`` is the one about to be made, counting the first, of
     ``attempts`` in all.
     """
-    status = next(
-        (code for cause in _causes(error) if (code := _status(cause)) is not None),
-        None,
-    )
+    status = _first_status(error)
     seconds = round(wait)
     when = f"Trying again in {seconds} s, attempt {attempt} of {attempts}."
     if status is None:
@@ -191,7 +215,9 @@ class RetryModel(AgentMiddleware):
     text of the answer has streamed. It waits ``delay`` seconds between
     attempts, or what a ``Retry-After`` header asks for, up to
     :data:`MAX_RETRY_AFTER`, and tells the user before each wait with a
-    :data:`RETRYING` notice. See the module docstring."""
+    :data:`RETRYING` notice. When the last attempt fails the same way it
+    raises :class:`~mcp_agent.errors.ProviderUnavailable`, from the provider's
+    error, so the user is told why. See the module docstring."""
 
     def __init__(
         self, retries: int, delay: float, statuses: frozenset[int] = RETRY_STATUSES
@@ -210,12 +236,10 @@ class RetryModel(AgentMiddleware):
             try:
                 return await handler(request)
             except Exception as error:
-                if (
-                    streamed.text
-                    or attempt == self.retries
-                    or not worth_retrying(error, self.statuses)
-                ):
+                if streamed.text or not worth_retrying(error, self.statuses):
                     raise
+                if attempt == self.retries:
+                    raise gave_up(error, self.retries + 1) from error
                 asked = retry_after(error)
                 wait = self.delay if asked is None else min(asked, MAX_RETRY_AFTER)
                 notify(retrying_notice(error, wait, attempt + 2, self.retries + 1))
